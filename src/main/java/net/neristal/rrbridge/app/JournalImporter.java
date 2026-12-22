@@ -39,7 +39,9 @@ final class JournalImporter {
     private final int maxLines;
     private final long tornGraceMs;
     private final Map<String, Seen> seen = new HashMap<String, Seen>();
-    private final Map<String, String> errors = new LinkedHashMap<String, String>();
+    private final Map<String, String> errors = Collections.synchronizedMap(new LinkedHashMap<String, String>());
+    private Set<String> allowed = Collections.emptySet();
+    private long waiting;
     private final Set<String> dead = new HashSet<String>(), checked = new HashSet<String>(), verified = new HashSet<String>();
 
     JournalImporter(Binding binding, Outbox box) { this(binding, box, 500, 60000); }
@@ -53,31 +55,61 @@ final class JournalImporter {
     }
 
     /** run_id → 理由。空なら正常 */
-    Map<String, String> errors() { return Collections.unmodifiableMap(new LinkedHashMap<String, String>(errors)); }
+    Map<String, String> errors() { synchronized (errors) { return new LinkedHashMap<String, String>(errors); } }
+
+    /** 許可したECU。空なら確かめない。ほかのECUの run は、許可されるまで取り込まずに表示する */
+    void allowedEcus(List<String> ids) {
+        allowed = new HashSet<String>();
+        for (String id : ids) allowed.add(id.toUpperCase(java.util.Locale.ROOT));
+    }
+
+    /** まだ取り込んでいないものも含め、最初に始まった実ECUの run の ECU ID。無ければ null */
+    String earliestEcu() throws IOException {
+        File[] files = files();
+        String at = null, ecu = null;
+        if (files != null) for (File f : files) {
+            byte[] b = read(f, 0, (int) Math.min(TAIL, f.length()));
+            int lf = 0;
+            while (lf < b.length && b[lf] != '\n') lf++;
+            if (lf == b.length) continue;
+            try {
+                Map<String, String> h = header(f.getName().substring(0, 36), utf8(b, 0, lf));
+                if (h.get("source_kind").equals("ecu") && h.get("ecu_id") != null && (at == null || h.get("started_at").compareTo(at) < 0)) { at = h.get("started_at"); ecu = h.get("ecu_id"); }
+            } catch (Stop bad) { /* 取込時に表示する */ }
+        }
+        return ecu;
+    }
+
+    private File[] files() { return dir.listFiles((d, n) -> n.matches(AppPaths.UUID_RE + "\\.rlp")); }
 
     /**
      * 全ファイルを1区切りずつ取り込む。続きがあれば true。
      * @param agentKnown エージェントの状態を取得できたか  @param activeRun 記録中の run（無ければ null）
      */
     boolean pass(boolean agentKnown, String activeRun) throws Exception {
-        File[] files = dir.listFiles((d, n) -> n.matches(AppPaths.UUID_RE + "\\.rlp"));
-        if (files == null) return false;
+        File[] files = files();
+        if (files == null) { box.waitingBytes = 0; return false; }
         java.util.Arrays.sort(files);
         String newest = box.text("SELECT max(started_at) FROM journals");
         boolean more = false;
+        waiting = 0;
         for (File f : files) {
             String run = f.getName().substring(0, 36);
-            if (dead.contains(run)) continue;
+            if (dead.contains(run)) { waiting += rest(f, run); continue; }
             try {
                 more |= one(f, run, newest, agentKnown, activeRun);
                 errors.remove(run);
             } catch (Stop s) {
                 errors.put(run, s.getMessage());
                 if (!s.recheck) dead.add(run);
+                waiting += rest(f, run);
             }
         }
+        box.waitingBytes = waiting;
         return more;
     }
+
+    private long rest(File f, String run) throws Exception { return Math.max(0, f.length() - box.number("SELECT offset FROM journals WHERE run_id=?", run)); }
 
     private boolean one(File f, String run, String newest, boolean agentKnown, String activeRun) throws Exception {
         long length = f.length(), now = System.currentTimeMillis();
@@ -102,10 +134,12 @@ final class JournalImporter {
             int end = lineEnd(chunk);
             if (end > 0) {
                 long next = importLines(f, run, j, offset, chunk, end);
+                waiting += length - next;
                 return next < settled && next > offset;
             }
             if (chunk.length == BUFFER) throw new Stop("1行が長すぎます（形式不正）", false);
         }
+        waiting += length - offset;
         // 残りは改行の無い書きかけだけ。runが終わったと分かり、しばらく変化が無ければ gap にする
         boolean over = agentKnown ? !run.equals(activeRun) : j != null && newest != null && newest.compareTo(j.get("started_at")) > 0;
         if (length > offset && settled == length && over && now - s.since >= tornGraceMs) tornTail(f, run, j, offset, length);
@@ -163,6 +197,8 @@ final class JournalImporter {
                 try {
                     if (j == null) {
                         j = header(run, line);
+                        if (j.get("source_kind").equals("ecu") && j.get("ecu_id") != null && !allowed.isEmpty() && !allowed.contains(j.get("ecu_id").toUpperCase(java.util.Locale.ROOT)))
+                            throw new Stop("登録した車両と違うECU（ID " + j.get("ecu_id") + "）の記録なので送っていません", true);
                         captured = j.get("started_at");
                         box.sql("INSERT INTO journals(run_id,header_hash,started_at,source_kind,ecu_id,offset,tail_hash,last_captured) VALUES(?,?,?,?,?,0,'',?)",
                                 run, hash(java.util.Arrays.copyOfRange(chunk, at, lf)), captured, j.get("source_kind"), j.get("ecu_id"), captured);

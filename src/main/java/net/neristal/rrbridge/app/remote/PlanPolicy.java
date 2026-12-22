@@ -35,6 +35,8 @@ final class PlanPolicy {
         for (String k : new String[] {"command_id", "task_id", "plan_revision_id", "approval_scope_id"})
             if (!uuid(Json.str(lease, k))) return rejected("malformed_id");
         if (lease.get("expected_profile_revision_id") != null && !uuid(Json.str(lease, "expected_profile_revision_id"))) return rejected("malformed_id");
+        // 止めるだけの要求は、PCの時計がずれていても断らない（有効かどうかは Server が配送時に確かめている）
+        if (SUSPEND.equals(action)) return null;
         long issued, expires;
         try {
             issued = millis(Json.str(lease, "issued_at"));

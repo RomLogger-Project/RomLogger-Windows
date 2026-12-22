@@ -23,17 +23,18 @@ import java.util.Map;
 final class ProductApply {
     static final int MAX_PARAMETERS = 20;
     static final double MIN_RATE_HZ = 2.0;
-    private static final long OBSERVE_MS = 8000, VERIFY_MS = 10000, CSV_SETTLE_MS = 1500;
+    private static final long OBSERVE_MS = 8000, VERIFY_MS = 10000, CSV_SETTLE_MS = 1500, MAX_DELAY_MS = 10000;
     private static final int REMEMBER = 1000;
 
     private static final class Command {
         final String id;
         final Map<String, String> plan;
+        final long expires, requested = System.nanoTime();
         String state = "applying", reason;
         ProductRecorder.First first;
         Double rateHz;
         boolean reverted;
-        Command(String id, Map<String, String> plan) { this.id = id; this.plan = plan; }
+        Command(String id, Map<String, String> plan, long expires) { this.id = id; this.plan = plan; this.expires = expires; }
     }
 
     static final class Reply {
@@ -75,7 +76,7 @@ final class ProductApply {
         List<Object> list = Json.list(body, "parameters");
         if (!ProductRecorder.isUuid(id) || !ProductRecorder.isUuid(Json.str(body, "plan_revision_id")) || list == null || list.isEmpty())
             throw new IllegalArgumentException("bad apply request");
-        long expires;
+        final long expires;
         try { expires = OffsetDateTime.parse(String.valueOf(Json.str(body, "expires_at"))).toInstant().toEpochMilli(); }
         catch (DateTimeParseException e) { throw new IllegalArgumentException("bad expires_at"); }
         final Map<String, String> plan = new LinkedHashMap<String, String>();
@@ -93,6 +94,7 @@ final class ProductApply {
         final EcuLogger lg = Agent.logger();
         if (lg == null || !lg.isLogging()) return rejected("not_logging");
         if (!recorder.recordingLive()) return rejected("not_recording");
+        final long requested = System.nanoTime();
         String problem = ProductAgent.onEdt(new java.util.concurrent.Callable<String>() { public String call() throws Exception {
             ProductCatalog c = ProductCatalog.read(lg);
             for (Map.Entry<String, String> e : plan.entrySet()) {
@@ -103,7 +105,9 @@ final class ProductApply {
             return null;
         } });
         if (problem != null) return rejected(problem);
-        final Command c = new Command(id, plan);
+        // 画面が固まっていて遅れた要求は、アプリ側が既に「結果不明」と判断しているので実行しない
+        if (System.nanoTime() - requested > MAX_DELAY_MS * 1000000L) return rejected("busy");
+        final Command c = new Command(id, plan, expires);
         if (commands.size() >= REMEMBER) commands.remove(commands.keySet().iterator().next());
         commands.put(id, c);
         current = c;
@@ -165,10 +169,17 @@ final class ProductApply {
             try {
                 stopCsv();
                 String loaded = load(plan, original, planned, c.plan);
+                if ("expired".equals(loaded) || "apply_delayed".equals(loaded)) throw new Failed(loaded, false); // まだ何も変えていない
                 if (loaded != null) fail(loaded);
                 waitFirst();
                 startCsv();
                 verify();
+            } catch (Failed e) {
+                throw e;
+            } catch (Exception e) {
+                // 確認できない計画を残さない。利用者が変えていれば load が見分けて戻さない
+                Agent.log("apply " + c.id + ": " + e);
+                fail("internal_error");
             } finally {
                 startCsv();
             }
@@ -197,6 +208,7 @@ final class ProductApply {
             double rate = (recorder.observations() - n) * 1e9 / (System.nanoTime() - begin);
             synchronized (ProductApply.this) { c.rateHz = Math.round(rate * 100) / 100.0; }
             if (rate < MIN_RATE_HZ) fail("rate_too_low");
+            if (!recorder.savedAfter(c.first)) fail("not_recorded");
         }
 
         private void fail(String reason) throws Exception {
@@ -217,6 +229,8 @@ final class ProductApply {
                 // load_failed の後は選択が途中で止まっている可能性があるので、戻すときは before を問わない
                 boolean untouched = ProductCatalog.read(lg).signature().equals(before) || expect == null && loadFailed;
                 if (!untouched || environmentChanged()) return "local_override";
+                if (expect != null && System.currentTimeMillis() >= c.expires) return "expired";
+                if (expect != null && System.nanoTime() - c.requested > MAX_DELAY_MS * 1000000L) return "apply_delayed";
                 recorder.expect(expect);
                 boolean ok = lg.loadUserProfile(f.getAbsolutePath()) && ProductCatalog.read(lg).signature().equals(after);
                 loadFailed = !ok;

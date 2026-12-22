@@ -121,10 +121,41 @@ public final class ProductRecorderTest {
         for (Map<String, Object> o : observations(rows)) check(Json.integer(o, "sequence") == seq++, "no hole after recovery");
         for (String[] r : rows) check(r.length == 9 || r[0].equals("P") && r.length == 3, "no torn row");
 
+        // 壊れた応答: RomRaider が古い値で作り直した1件だけを捨てる
+        long beforeBad = b.r.observations();
+        Thread.sleep(2);
+        long bad = System.currentTimeMillis();
+        b.at(bad - 1, "ECU1", 9, rpm); // 配信待ちだった正常な応答
+        b.r.badFrame(bad);
+        b.at(bad + 1, "ECU1", 777, rpm);
+        b.r.badFrame(bad + 2);
+        b.r.badFrame(bad + 2);
+        b.at(bad + 3, "ECU1", 777, rpm);
+        b.at(bad + 4, "ECU1", 10, rpm);
+        rows = b.rows(D1, run);
+        check(b.r.observations() == beforeBad + 2 && gaps(rows, "bad_frame") == 1, "a response rebuilt from a bad frame is not an observation");
+        for (Map<String, Object> o : observations(rows)) check(((Number) ((Map<?, ?>) Json.list(o, "values").get(0)).get("value")).doubleValue() != 777, "stale value is not recorded");
+        Thread.sleep(10);
+
+        // 原本だけが消された: その run を諦め、次の run で続ける
+        String lostRun = run;
+        b.sample(1, rpm);
+        b.rows(D1, run);
+        Files.delete(b.file(D1, run).toPath());
+        for (int i = 0; i < 3; i++) b.sample(1, rpm);
+        while (b.r.flush()) { }
+        check(b.run() == null && !b.file(D1, lostRun).exists() && ((Number) b.r.status().get("queue")).intValue() == 0, "a deleted journal is given up, not recreated");
+        b.settle(1, rpm);
+        run = b.run();
+        rows = b.rows(D1, run);
+        check(!run.equals(lostRun) && gaps(rows, "journal_lost") == 1 && "recording".equals(b.r.status().get("state")), "recording continues in a new run and the loss is recorded");
+        long lost = ((Number) b.r.status().get("drop_count")).longValue();
+        check(lost == 3, "lost samples are counted " + lost);
+
         // キューあふれ
         for (int i = 0; i < ProductRecorder.SAMPLE_LIMIT + 50; i++) b.at(System.currentTimeMillis() + 1000, "ECU1", 1, rpm);
         long dropped = ((Number) b.r.status().get("drop_count")).longValue();
-        check(dropped == 50, "overflow is counted " + dropped);
+        check(dropped == lost + 50, "overflow is counted " + dropped);
         b.rows(D1, run);
         b.sample(1, rpm);
         rows = b.rows(D1, run);

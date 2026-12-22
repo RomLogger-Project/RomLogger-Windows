@@ -131,6 +131,16 @@ final class CommandJournal implements AutoCloseable {
 
     synchronized void delivered(Report r) throws SQLException { update("UPDATE reports SET delivery='sent',last_error=NULL WHERE report_id=?", r.id); }
     synchronized void undeliverable(Report r, String error) throws SQLException { update("UPDATE reports SET delivery='undeliverable',last_error=? WHERE report_id=?", error, r.id); }
+    /** 登録できない profile を証拠にした報告を取り下げ、要求を結果不明にする */
+    synchronized void unproven(Report r, String error, String reason, long now) throws SQLException {
+        begin();
+        try {
+            update("UPDATE reports SET delivery='undeliverable',last_error=? WHERE command_id=? AND delivery='pending'", error, r.commandId);
+            queue(r.commandId, "unknown", null, reason, now);
+            update("UPDATE commands SET state='unknown',reason=?,acknowledged=0,updated_at=? WHERE command_id=?", reason, now, r.commandId);
+            db.commit();
+        } finally { end(); }
+    }
     synchronized void retried(Report r, String error) throws SQLException { update("UPDATE reports SET attempts=attempts+1,last_error=? WHERE report_id=?", error, r.id); }
     /** 登録済み要求が再配送されたとき、保存済みの report をそのまま送り直す */
     synchronized void resend(String commandId) throws SQLException { update("UPDATE reports SET delivery='pending' WHERE command_id=?", commandId); }

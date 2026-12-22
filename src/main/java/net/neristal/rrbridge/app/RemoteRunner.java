@@ -13,7 +13,7 @@ interface RemoteRunner extends AutoCloseable {
     /** RemotePlanClient.Gate と同じ3メソッド */
     interface Gate {
         boolean remoteEnabled();
-        void suspendRemote();
+        boolean suspendRemote();
         boolean profileRegistered(String profileRevisionId);
     }
 

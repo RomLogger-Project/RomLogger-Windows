@@ -33,11 +33,13 @@ final class LinkMonitor {
     interface Listener {
         void ecuInit(String ecuId);
         void linkError(long count, String message);
+        /** 壊れた応答を RomRaider が直前の応答で置き換えた。この後に最初に作られる Response は新しい測定値ではない */
+        void badFrame(long at);
     }
     volatile Listener listener;
 
     /** ルートロガーに付いていなければ付ける。log4j が無い環境（試験）では何もしない */
-    synchronized void ensureAttached() {
+    synchronized boolean ensureAttached() {
         try {
             Class<?> loggerCls = Class.forName("org.apache.log4j.Logger");
             Class<?> appenderCls = Class.forName("org.apache.log4j.Appender");
@@ -50,8 +52,10 @@ final class LinkMonitor {
                 loggerCls.getMethod("addAppender", appenderCls).invoke(root, appender);
                 attachResult = "attached " + Util.now();
             }
+            return true;
         } catch (Throwable e) {
             attachResult = "attach failed: " + e;
+            return false;
         }
     }
 
@@ -82,7 +86,10 @@ final class LinkMonitor {
             Listener l = listener;
             if (l != null) l.ecuInit(ecuId);
         }
-        boolean commError = "ERROR".equals(level) && (msg.contains("readMsg") || msg.contains("timeout")
+        Listener product = listener;
+        boolean badFrame = product != null && "ERROR".equals(level) && msg.contains("Bad Data response");
+        if (badFrame) product.badFrame(now);
+        boolean commError = badFrame || "ERROR".equals(level) && (msg.contains("readMsg") || msg.contains("timeout")
                 || msg.contains("Error sending init") || msg.contains("Error occurred")
                 || (throwMsg != null && (throwMsg.contains("readMsg") || throwMsg.contains("timeout"))));
         if (commError) {

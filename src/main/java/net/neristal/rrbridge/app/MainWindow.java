@@ -120,7 +120,7 @@ final class MainWindow {
         String[] t = {
             v.binding == null ? "未登録" : v.binding.vehicleName + "（端末 " + v.binding.deviceId.substring(0, 8) + "）",
             Labels.server(v), Labels.recording(v.agent) + (v.ecuToAllow == null ? "" : "（ECU ID " + v.ecuToAllow + "）"),
-            Labels.local(v.totals.lastSync), v.totals.unsent + " 件",
+            Labels.local(v.totals.lastSync), Labels.unsent(v.totals),
             v.totals.quarantined + " 件" + (v.totals.quarantined > 0 ? "（Serverに拒否された記録。このPCに保存されています）" : ""), Labels.remote(v)};
         for (int i = 0; i < t.length; i++) values[i].setText(t[i].isEmpty() ? " " : t[i]);
         String errors = v.errors.isEmpty() ? "なし" : v.errors.get(0) + (v.errors.size() > 1 ? "（ほか " + (v.errors.size() - 1) + " 件）" : "");
@@ -154,7 +154,7 @@ final class MainWindow {
                 + "今の登録の未送信 " + view.totals.unsent + " 件は、新しい登録では送信されず、このPCに残ります。")) return;
         String u = url.getText(), c = code.getText();
         code.setText("");
-        work(pair, "登録しています…", () -> service.pair(u, c).message());
+        work(pair, "登録しています…", () -> service.pair(u, c));
     }
 
     private void browse() {
@@ -194,6 +194,6 @@ final class MainWindow {
     private void confirmUnknown() {
         String id = Labels.unknown(view);
         if (id == null || !ask("前回の遠隔計測変更は、適用できたか確認できていません。\nRomRaiderの計測項目を確認しましたか？")) return;
-        work(confirm, "記録しています…", () -> { service.acknowledgeUnknown(id); return "確認済みにしました"; });
+        work(confirm, "記録しています…", () -> { service.acknowledgeUnknown(id); return "確認済みにしました。Serverの管理者も結果を確定するまで、次の計画は届きません"; });
     }
 }

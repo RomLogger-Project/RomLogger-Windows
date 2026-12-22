@@ -25,7 +25,8 @@ import java.util.function.LongSupplier;
 public final class RemotePlanClient implements AutoCloseable {
     public interface Gate {
         boolean remoteEnabled();
-        void suspendRemote();
+        /** @return 無効にした設定を保存できたか（できなくてもこの起動中は無効になる） */
+        boolean suspendRemote();
         boolean profileRegistered(String profileRevisionId);
     }
 
@@ -36,7 +37,9 @@ public final class RemotePlanClient implements AutoCloseable {
     static final long OUTCOME_MS = 60000;
     /** profile の登録待ち。超えたら Server の判定（422）に任せる */
     static final long PROFILE_WAIT_MS = 600000;
-    static final int MAX_PROFILE_REJECTIONS = 20;
+    static final int MAX_PROFILE_REJECTIONS = 5;
+    /** Server の lease の長さ。承認の取消しは lease 中の要求に届かないので、これを過ぎたら適用を始めない */
+    static final long LEASE_MS = 30000;
     private static final String API = "/api/agent/v1";
 
     private final Binding binding;
@@ -50,6 +53,7 @@ public final class RemotePlanClient implements AutoCloseable {
     private long serverNotBefore;
     /** この起動中に受け取った要求。これ以外の received は再起動で中断したもの */
     private String liveId;
+    private long claimedAt;
     private String trackedId;
     private long trackedSince, agentLostSince;
     private String lastResult;
@@ -136,10 +140,15 @@ public final class RemotePlanClient implements AutoCloseable {
         if (c == null) return;
         if (PlanPolicy.SUSPEND.equals(c.action)) {
             // 切るだけなので中断後にもう一度行っても安全。必ず完了させる
-            gate.suspendRemote();
-            journal.advance(c, "verified", null, "remote_changes_suspended", null, wall.getAsLong());
-            lastResult = "suspended";
+            boolean saved = gate.suspendRemote();
+            journal.advance(c, saved ? "verified" : "failed", null, saved ? "remote_changes_suspended" : "suspend_not_persisted", null, wall.getAsLong());
+            lastResult = saved ? "suspended" : "suspend_not_persisted";
         } else if (c.state.equals("received") && c.id.equals(liveId)) start(c);
+        else if (c.state.equals("received")) {
+            // applying は適用依頼より先に保存する。received のままなら、中断した要求は何も変えていない
+            journal.advance(c, "rejected", null, "interrupted_before_apply", null, wall.getAsLong());
+            lastResult = "rejected";
+        }
         else track(c);
         flush();
     }
@@ -156,6 +165,7 @@ public final class RemotePlanClient implements AutoCloseable {
         PlanPolicy.Refusal no = gate.remoteEnabled()
                 ? PlanPolicy.checkApply(c.lease, wall.getAsLong(), status, binding.deviceId, planInEffect(status))
                 : new PlanPolicy.Refusal("rejected", "remote_disabled");
+        if (no == null && mono.getAsLong() - claimedAt > LEASE_MS) no = new PlanPolicy.Refusal("rejected", "lease_expired_before_apply");
         if (no != null) {
             journal.advance(c, no.state, null, no.reason, null, wall.getAsLong());
             lastResult = no.state;
@@ -287,6 +297,13 @@ public final class RemotePlanClient implements AutoCloseable {
             } else if (r != null && (r.status == 404 && code.equals("COMMAND_NOT_FOUND")
                     || r.status == 409 && (code.equals("COMMAND_STATE_CONFLICT") || code.equals("REPORT_ID_CONFLICT"))
                     || r.status == 422 && !code.isEmpty() && (!code.equals("UNKNOWN_PROFILE_REVISION") || p.attempts + 1 >= MAX_PROFILE_REJECTIONS))) {
+                if (code.equals("UNKNOWN_PROFILE_REVISION")) {
+                    // 適用の証拠を Server が受け取れない。黙って捨てると Server は適用中のまま止まるので、結果不明として報告する
+                    journal.unproven(p, error(r), "profile_not_registered", wall.getAsLong());
+                    lastResult = "unknown";
+                    flush();
+                    return;
+                }
                 journal.undeliverable(p, error(r)); // 何度送っても同じ。台帳には残す
                 lastResult = "report:" + error(r);
             } else {
@@ -344,6 +361,7 @@ public final class RemotePlanClient implements AutoCloseable {
     private Map<String, Object> claim(Map<String, Object> status) throws Exception {
         if (!gate.remoteEnabled()) { lastResult = "disabled"; return null; }
         WireClient.Result r = null;
+        long sent = mono.getAsLong();
         try {
             r = server.post(API + "/commands/claim", Json.write(Json.obj("protocol_version", 1, "device_id", binding.deviceId, "vehicle_id", binding.vehicleId,
                     "current_plan_revision_id", approvedPlan, "applied_plan_revision_id", planInEffect(status), "client_state_revision", clientRevision)));
@@ -356,6 +374,7 @@ public final class RemotePlanClient implements AutoCloseable {
         }
         Map<String, Object> lease = "leased".equals(s) ? Json.object(r.body, "command") : null;
         if (lease == null) { serverFailed("claim", r); return null; }
+        claimedAt = sent;
         serverOk();
         return lease;
     }

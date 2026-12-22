@@ -10,6 +10,7 @@ import java.nio.channels.OverlappingFileLockException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -77,6 +78,8 @@ final class ProductRecorder {
         /** 書込スレッド専用: fsync 済みの長さ */
         long committed = 0;
         volatile long syncedSequence = -1;
+        /** 原本が外から消された・短くされた。この run へは二度と書かない */
+        volatile boolean lost;
 
         Run(Lease lease, String ecuId, String sourceKind) {
             this.lease = lease;
@@ -130,13 +133,16 @@ final class ProductRecorder {
     private long lastEpoch;
     private boolean transition = true, settled, polled;
     private int barrier, extra;
-    private long settledAt, polledAt, skipped, overflowed;
+    private long settledAt, polledAt, skipped;
+    /** 観測にできなかった応答の数（gap の種類→件数）。次の観測の直前か run の終わりに gap として残す */
+    private final Map<String, Long> missed = new LinkedHashMap<String, Long>();
+    private final ArrayDeque<Long> badFrames = new ArrayDeque<Long>();
     private String mismatch;
     private String fingerprint = "unknown";
     private Map<String, String> expected;
     private First first;
     private final long[] ring = new long[RING];
-    private long observations;
+    private long observations, ringFrom;
 
     private volatile long dropCount;
     private volatile String lastObservedAt, lastFsyncAt, lastError;
@@ -198,6 +204,10 @@ final class ProductRecorder {
                     if (problem != null && !problem.equals(leaseProblem)) Agent.log("recording blocked: " + problem);
                     lease = next;
                     leaseProblem = problem;
+                    // 前の割当（別の車両かもしれない）の値を新しい割当の状態として見せない
+                    lastObservedAt = null;
+                    dropCount = 0;
+                    ringFrom = observations;
                 }
             } else synchronized (this) { leaseProblem = "no_binding"; }
         }
@@ -230,6 +240,10 @@ final class ProductRecorder {
         if (stoppedAt > now) stoppedAt = now;
         if (at <= stoppedAt) return;
         if (run != null && run.ecuId == null) endRun("logging_start");
+        // 壊れた応答の直後に作られた Response の中身は前回の値。新しい測定として残さない
+        boolean stale = false;
+        while (!badFrames.isEmpty() && badFrames.peek() <= at) { badFrames.poll(); stale = true; }
+        if (stale) { missed("bad_frame"); return; }
         String ecu = ecuId == null ? "-" : field(ecuId);
         Set<String> allowed = lease.ecuIds;
         if (!allowed.isEmpty() && !allowed.contains(ecu.toUpperCase(Locale.ROOT))) {
@@ -266,6 +280,19 @@ final class ProductRecorder {
             skipped = 0;
         } else if (skipped > 0) emitSkipped(now);
         observe(at, now, ids, names, units, values);
+    }
+
+    /** 通信スレッドから、その周期の Response が作られる前に呼ばれる */
+    synchronized void badFrame(long at) {
+        if (badFrames.size() < 1000) badFrames.add(at);
+    }
+
+    /** 観測にできなかった応答を1件数える */
+    synchronized void missed(String gap) { missed(gap, 1); }
+
+    private void missed(String gap, long n) {
+        Long old = missed.get(gap);
+        missed.put(gap, (old == null ? 0 : old) + n);
     }
 
     private void beginTransition() {
@@ -317,9 +344,9 @@ final class ProductRecorder {
         }
         if (!missing.isEmpty()) event(now, "event", "value_unavailable", Json.obj("parameter_ids", missing));
         if (vs.isEmpty()) { run.emptySamples++; return; }
-        if (queued.get() >= SAMPLE_LIMIT) { overflowed++; dropCount++; return; }
+        if (queued.get() >= SAMPLE_LIMIT) { missed("queue_overflow"); dropCount++; return; }
         emitEmpty(now);
-        emitOverflow(now);
+        emitMissed(now);
         String id = uuid(), captured = time(at);
         long seq = run.sequence++;
         put("R\t" + id + "\tobservation\t" + run.segmentId + "\t" + seq + "\t" + run.profileId + "\t" + captured + "\t" + run.sourceKind + "\t"
@@ -335,9 +362,9 @@ final class ProductRecorder {
         run.emptySamples = 0;
     }
 
-    private void emitOverflow(long now) {
-        if (overflowed > 0) event(now, "gap", "queue_overflow", Json.obj("dropped_samples", overflowed));
-        overflowed = 0;
+    private void emitMissed(long now) {
+        for (Map.Entry<String, Long> e : missed.entrySet()) event(now, "gap", e.getKey(), Json.obj("dropped_samples", e.getValue()));
+        missed.clear();
     }
 
     private void event(long now, String kind, String type, Map<String, Object> eventData) {
@@ -365,7 +392,7 @@ final class ProductRecorder {
             long now = System.currentTimeMillis();
             if (skipped > 0) emitSkipped(now);
             emitEmpty(now);
-            emitOverflow(now);
+            if (!run.lost) emitMissed(now); // 書けない run に書くと件数が消える。次の run に残す
             event(now, "event", "logging_stop", Json.obj("reason", reason));
             run = null;
         }
@@ -377,6 +404,7 @@ final class ProductRecorder {
         if (run != null && run.ecuId == null) return; // 自己試験
         endRun("logging_stopped");
         mismatch = null;
+        badFrames.clear();
         stoppedAt = System.currentTimeMillis();
     }
 
@@ -389,6 +417,8 @@ final class ProductRecorder {
     }
 
     synchronized First firstExpected() { return first; }
+    /** first と同じ run で、その後の観測も保存できているか */
+    synchronized boolean savedAfter(First f) { return run == f.run && !writeFailed && f.run.syncedSequence > f.sequence; }
     synchronized long observations() { return observations; }
     synchronized boolean recordingLive() { return run != null && run.ecuId != null; }
     synchronized boolean hasLease() { return lease != null; }
@@ -433,8 +463,18 @@ final class ProductRecorder {
             List<String> lines = new ArrayList<String>(pending.size());
             long seq = -1;
             for (Row row : pending) { lines.add(row.line); seq = Math.max(seq, row.sequence); }
+            if (r.lost) { discardPending(r); return true; }
             try {
                 append(r.file, r, lines);
+            } catch (JournalLost e) {
+                // 待っても戻らない。この run だけ諦め、以後の計測を止めない
+                Agent.log("journal of run " + r.id + " was deleted or shortened outside the agent; continuing in a new run");
+                lastError = "journal: " + e.getMessage();
+                writeFailed = false;
+                r.lost = true;
+                synchronized (this) { if (run == r) endRun("journal_lost"); }
+                discardPending(r);
+                return true;
             } catch (IOException e) {
                 if (!writeFailed) Agent.log("journal write failed (retrying, nothing discarded): " + e);
                 writeFailed = true;
@@ -452,11 +492,25 @@ final class ProductRecorder {
         }
     }
 
+    private static final class JournalLost extends IOException { JournalLost() { super("deleted or shortened outside the agent"); } }
+
+    /** lost の run の行を捨て、観測の件数を次の run の gap に残す */
+    private void discardPending(Run r) {
+        long samples = 0;
+        for (Row row : pending) if (row.sequence >= 0) samples++;
+        synchronized (this) { if (samples > 0) missed("journal_lost", samples); dropCount += samples; }
+        r.lease.unwritten.addAndGet(-pending.size());
+        queued.addAndGet(-pending.size());
+        pending.clear();
+    }
+
     private static void append(File file, Run r, List<String> lines) throws IOException {
+        // フォルダーごと見えないとき（ドライブの切断など）は戻り得るので、下の通常の失敗として再試行する
+        if (r.committed > 0 && file.getParentFile().isDirectory() && file.length() < r.committed) throw new JournalLost();
         RandomAccessFile raf = new RandomAccessFile(file, "rw");
         try {
             // 前回の失敗で切り戻しきれなかった書きかけを、fsync 済みの長さまで戻す
-            if (raf.length() < r.committed) throw new IOException("journal was shortened outside the agent");
+            if (raf.length() < r.committed) throw new JournalLost();
             if (raf.length() > r.committed) raf.setLength(r.committed);
             Stream.appendDurably(raf, lines);
             r.committed = raf.length();
@@ -481,7 +535,7 @@ final class ProductRecorder {
     synchronized double recentHz() {
         long now = System.nanoTime(), oldest = now;
         int n = 0;
-        for (long i = observations - 1; i >= 0 && n < RING; i--, n++) {
+        for (long i = observations - 1; i >= ringFrom && n < RING; i--, n++) {
             long t = ring[(int) (i % RING)];
             if (now - t > 10000000000L) break;
             oldest = t;

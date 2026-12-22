@@ -26,7 +26,7 @@ public final class RemotePlanClientTest {
         final File dir = Files.createTempDirectory("w1d").toFile();
         final FakeServer server = new FakeServer();
         final FakeAgent agent = new FakeAgent(device);
-        boolean enabled = true, registered = true;
+        boolean enabled = true, registered = true, persists = true;
         int suspended;
         long shift, monoShift;
         RemotePlanClient client;
@@ -53,7 +53,7 @@ public final class RemotePlanClientTest {
         List<?> unknown() { return (List<?>) client.status().get("unknown"); }
 
         @Override public boolean remoteEnabled() { return enabled; }
-        @Override public void suspendRemote() { suspended++; enabled = false; }
+        @Override public boolean suspendRemote() { suspended++; enabled = false; return persists; }
         @Override public boolean profileRegistered(String id) { return registered; }
         @Override public void close() {
             client.close(); server.http.stop(0); agent.http.stop(0);
@@ -257,9 +257,12 @@ public final class RemotePlanClientTest {
             same("received", e.last().get("state"));
             e.restartApp();
             e.poll();
-            same("unknown", e.last().get("state"));
-            same("unknown", e.state(a));
+            same("rejected", e.state(a)); // 依頼前なので何も変えていないと言い切れる
+            same("interrupted_before_apply", e.last().get("reason"));
             same(0, e.agent.requests.size());
+            String b = e.apply();
+            e.poll();
+            same("applying", e.state(b)); // 次の計画は人の確認なしで動く
         }
     }
 
@@ -414,6 +417,27 @@ public final class RemotePlanClientTest {
             same(1, e.agent.requests.size());
             same("applying", e.state(a));
         }
+        // lease を過ぎてから通信が戻った: その間に承認が取り消されていても分からないので適用しない
+        for (long late : new long[] {29000, 31000}) try (Env e = new Env()) {
+            String a = e.apply();
+            e.server.fail("report", 1, 503, null);
+            e.poll();
+            e.pass(late);
+            e.poll();
+            same(late < 30000 ? 1 : 0, e.agent.requests.size());
+            same(late < 30000 ? "applying" : "rejected", e.state(a));
+            if (late > 30000) same("lease_expired_before_apply", e.last().get("reason"));
+        }
+        // PCの時計だけが変わっても lease の判定は変わらない
+        try (Env e = new Env()) {
+            String a = e.apply();
+            e.server.fail("report", 1, 503, null);
+            e.poll();
+            e.monoShift += 31000;
+            e.poll();
+            same("rejected", e.state(a));
+            same(0, e.agent.requests.size());
+        }
     }
 
     static void stateConflict() throws Exception {
@@ -471,6 +495,17 @@ public final class RemotePlanClientTest {
             e.poll();
             same("verified", e.state(a));
         }
+        try (Env e = new Env()) { // 登録されないまま終わったら、適用中のまま放置せず結果不明にする
+            String a = e.apply();
+            e.registered = false;
+            e.poll(); e.agent.step(a, "applied", null); e.poll(); e.agent.step(a, "verified", null); e.poll();
+            for (int i = 0; i < 20 && !"unknown".equals(e.state(a)); i++) { e.pass(605000); e.poll(); }
+            same("unknown", e.state(a));
+            same("profile_not_registered", e.last().get("reason"));
+            same(0L, ((Number) e.client.status().get("pending_reports")).longValue());
+            same(1, e.unknown().size());
+            same(1, e.agent.requests.size());
+        }
     }
 
     static void superseded() throws Exception {
@@ -526,6 +561,21 @@ public final class RemotePlanClientTest {
             e.enabled = true; // 利用者が戻したら再開
             e.poll();
             same("applying", e.state(a));
+        }
+        for (long skew : new long[] {-3600000, 3600000}) try (Env e = new Env()) { // 時計がずれていても止める要求は通る
+            String s = e.server.issue(PlanPolicy.SUSPEND, e.now());
+            e.shift = skew;
+            e.poll();
+            same(1, e.suspended);
+            same("verified", e.state(s));
+        }
+        try (Env e = new Env()) { // 保存できなければ成功と報告しない
+            e.persists = false;
+            String s = e.server.issue(PlanPolicy.SUSPEND, e.now());
+            e.poll();
+            same(1, e.suspended);
+            same("failed", e.state(s));
+            same("suspend_not_persisted", e.last().get("reason"));
         }
         try (Env e = new Env()) {
             String s = e.server.issue("restore_basic_logging", e.now());

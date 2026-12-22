@@ -13,11 +13,13 @@ final class AppService implements AutoCloseable {
         Binding binding;
         AgentView agent = AgentView.NONE;
         Outbox.Totals totals = new Outbox.Totals();
-        boolean connected, halted, remoteEnabled;
+        boolean connected, halted, linkError, remoteEnabled;
         String ecuToAllow; // 許可待ちのECU ID
         Map<String, Object> remote;
         List<String> errors = new ArrayList<String>();
     }
+
+    static final String STOP_LOGGING_FIRST = "計測中は登録し直せません。別の車両のデータが混ざるのを防ぐため、RomRaiderを閉じてからもう一度登録してください（コードは未使用です）";
 
     private interface Tick { long run() throws Exception; }
 
@@ -56,7 +58,12 @@ final class AppService implements AutoCloseable {
     }
 
     /** 登録。成功したときだけ新しい割当の Session に切り替える（それまで旧割当は動き続ける）。 */
-    synchronized Enrollment.Outcome pair(String url, String code) {
+    synchronized String pair(String url, String code) throws IOException {
+        if (session != null && AgentView.fetch(AgentView.client(config)).logging()) return STOP_LOGGING_FIRST;
+        return enroll(url, code).message();
+    }
+
+    synchronized Enrollment.Outcome enroll(String url, String code) {
         Enrollment.Outcome o = enrollment.enroll(url, code);
         log.write("pair " + o.status);
         if (o.ok()) {
@@ -111,6 +118,7 @@ final class AppService implements AutoCloseable {
         private CapabilityPublisher capability;
         private long nextReport, nextCapability;
         private String savedError;
+        private long tokenFailedAt;
 
         Session(Binding b) throws Exception {
             binding = b;
@@ -130,7 +138,7 @@ final class AppService implements AutoCloseable {
                         try { wait = tick.run(); faults.remove(name); }
                         catch (Exception | LinkageError e) {
                             if (stopped) return;
-                            faults.put(name, label(name) + "で問題が起きました（" + e.getClass().getSimpleName() + "）");
+                            faults.put(name, e instanceof CredentialUnreadable ? "このPCに保存した登録情報を読めないため送信できません。記録は続きます。直らないときは再登録してください" : label(name) + "で問題が起きました（" + e.getClass().getSimpleName() + "）");
                             log.write(name + " failed " + e.getClass().getSimpleName());
                             wait = 5000;
                         }
@@ -148,16 +156,21 @@ final class AppService implements AutoCloseable {
         /** 端末トークンを読めるまで送信系は動かさない（取込は続く） */
         private WireClient server() throws IOException {
             if (server == null) synchronized (threads) {
-                if (server == null) server = new WireClient(binding.server, bindings.token(binding), 30000);
+                if (server == null) {
+                    // 読めないと毎回 PowerShell を起動することになるので、失敗したら5分は試さない
+                    if (tokenFailedAt != 0 && System.nanoTime() - tokenFailedAt < 300000000000L) throw new CredentialUnreadable();
+                    try { server = new WireClient(binding.server, bindings.token(binding), 30000); }
+                    catch (IOException e) { tokenFailedAt = System.nanoTime(); throw new CredentialUnreadable(); }
+                }
             }
             return server;
         }
 
         private long importTick() throws Exception {
             agent = AgentView.fetch(AgentView.client(config));
+            ecu(); // 固定してから取り込む（違う車両の run を取り込まない）
             Object run = agent.recording("run_id");
             boolean more = importer.pass(agent.status != null, run instanceof String ? (String) run : null);
-            ecu();
             totals = box.totals();
             capabilityError = box.meta("capability_error");
             List<String> errors = view().errors;
@@ -174,9 +187,11 @@ final class AppService implements AutoCloseable {
         private void ecu() throws Exception {
             List<String> ids = bindings.ecuIds();
             if (ids.isEmpty()) {
-                String first = box.text("SELECT ecu_id FROM journals WHERE source_kind='ecu' AND ecu_id IS NOT NULL ORDER BY started_at,rowid LIMIT 1");
+                String first = importer.earliestEcu();
+                if (first == null) first = box.text("SELECT ecu_id FROM journals WHERE source_kind='ecu' AND ecu_id IS NOT NULL ORDER BY started_at,rowid LIMIT 1");
                 if (first != null) { bindings.allowEcu(binding, first); ids = bindings.ecuIds(); }
             }
+            importer.allowedEcus(ids);
             Object id = agent.status == null ? null : agent.status.get("ecu_id");
             ecuToAllow = "ecu_mismatch".equals(agent.recording("reason")) && id instanceof String && !ids.contains(id) ? (String) id : null;
         }
@@ -205,10 +220,12 @@ final class AppService implements AutoCloseable {
 
         // ---- RemoteRunner.Gate ----
         @Override public boolean remoteEnabled() { return !stopped && config.remoteEnabled(); }
-        @Override public void suspendRemote() {
+        @Override public boolean suspendRemote() {
             // 保存に失敗しても、このプロセスでは無効になる（AppConfig.set）
-            try { config.setRemoteEnabled(false); } catch (IOException e) { faults.put("suspend", "遠隔計測変更の停止を保存できません。画面で無効のままか確認してください"); }
+            boolean saved = true;
+            try { config.setRemoteEnabled(false); } catch (IOException e) { saved = false; faults.put("suspend", "遠隔計測変更の停止を保存できません。画面で無効のままか確認してください"); }
             log.write("remote suspended by server");
+            return saved;
         }
         @Override public boolean profileRegistered(String id) {
             try { return id != null && box.profileRegistered(id); } catch (Exception e) { return false; }
@@ -221,12 +238,13 @@ final class AppService implements AutoCloseable {
             v.totals = totals;
             v.connected = link.connected();
             v.halted = link.halted();
+            v.linkError = !link.errors().isEmpty();
             v.ecuToAllow = ecuToAllow;
             RemoteRunner r = remote;
             v.remote = r == null ? null : r.status();
             v.errors.addAll(link.errors());
             for (Map.Entry<String, String> e : importer.errors().entrySet()) v.errors.add(e.getValue() + "（run " + e.getKey().substring(0, 8) + "）");
-            v.errors.addAll(faults.values());
+            v.errors.addAll(new java.util.LinkedHashSet<String>(faults.values()));
             if (capabilityError != null) v.errors.add("能力情報がServerに受け付けられませんでした（" + capabilityError + "）");
             return v;
         }
@@ -239,6 +257,8 @@ final class AppService implements AutoCloseable {
             try { box.close(); } catch (Exception e) { log.write("outbox close failed " + e.getClass().getSimpleName()); }
         }
     }
+
+    private static final class CredentialUnreadable extends IOException {}
 
     private static String label(String name) {
         return name.equals("import") ? "計測原本の取込" : name.equals("delivery") ? "送信" : name.equals("report") ? "状態報告" : "遠隔計画の確認";

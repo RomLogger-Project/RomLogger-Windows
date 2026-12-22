@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -59,8 +60,9 @@ final class ProductAgent implements DataUpdateHandler, StatusChangeListener, Con
     private volatile boolean ready, reading, everLogged;
     private volatile String fingerprint = "unknown";
     private volatile List<Object> selected = Collections.<Object>emptyList();
-    private long definitionStamp = -1;
-    private String definitionPath = "", lastProblem = "";
+    /** 読み込まれている定義（項目オブジェクトの同一性で見分ける）と、そのとき計算した指紋 */
+    private Object loadedDefinition;
+    private String loadedStamp, loadedFingerprint = "unknown", lastProblem = "";
 
     private ProductAgent(File data) {
         this.data = data;
@@ -104,7 +106,6 @@ final class ProductAgent implements DataUpdateHandler, StatusChangeListener, Con
                     http = openHttp();
                 }
                 if (n % 2 == 0) attach();
-                if (n % 20 == 0) LinkMonitor.INSTANCE.ensureAttached();
                 lastProblem = "";
             } catch (Throwable e) {
                 String p = String.valueOf(e);
@@ -122,17 +123,24 @@ final class ProductAgent implements DataUpdateHandler, StatusChangeListener, Con
             if (attached != null) { recorder.loggingStopped(); attached = null; ready = false; }
             return;
         }
-        updateFingerprint(lg);
+        // これが付いていないと、壊れた応答の代わりに再配信された古い値を見分けられない
+        if (!LinkMonitor.INSTANCE.ensureAttached()) throw new IllegalStateException("log4j " + LinkMonitor.INSTANCE.attachResult);
         LoggerController controller = (LoggerController) Stream.field(lg, "controller");
         final Object qm = Stream.field(controller, "queryManager");
         if (attached != lg) {
-            controller.addListener(this);
+            Stream.field(qm, "updateHandlers");
+            Stream.field(qm, "dataUpdater");
             pollState = (PollingState) Stream.field(qm, "pollState");
             onEdt(new Callable<Void>() { public Void call() throws Exception {
+                // 全部そろうのを確かめてから登録する（途中で失敗すると、次の試行で二重に付く）
+                Map<DataUpdateHandlerManager, Registrations> found = new LinkedHashMap<DataUpdateHandlerManager, Registrations>();
                 for (String tab : new String[]{"data", "graph", "dashboard", "maf", "injector", "dyno"})
-                    ((DataUpdateHandlerManager) Stream.field(lg, tab + "HandlerManager")).addHandler(new Registrations(qm, (String) Stream.field(Stream.field(lg, tab + "TabBroker"), "id")));
+                    found.put((DataUpdateHandlerManager) Stream.field(lg, tab + "HandlerManager"), new Registrations(qm, (String) Stream.field(Stream.field(lg, tab + "TabBroker"), "id")));
+                ProductCatalog.read(lg);
+                for (Map.Entry<DataUpdateHandlerManager, Registrations> e : found.entrySet()) e.getKey().addHandler(e.getValue());
                 return null;
             } });
+            controller.addListener(this);
             attached = lg;
             // Version の初期化は画像を読む。premain で触ると RomRaider より先に失敗させかねないので、画面ができてから読む
             loggerVersion = ProductCatalog.loggerVersion();
@@ -140,6 +148,14 @@ final class ProductAgent implements DataUpdateHandler, StatusChangeListener, Con
             reading = lg.isLogging() && ProductCatalog.ecuId(lg) != null;
             Agent.log("attached to RomRaider " + loggerVersion);
         }
+        final Object[] definition = new Object[1];
+        selected = onEdt(new Callable<List<Object>>() { public List<Object> call() throws Exception {
+            ProductCatalog c = ProductCatalog.read(lg);
+            c.listen(ProductAgent.this);
+            definition[0] = c.definition();
+            return c.selected();
+        } });
+        updateFingerprint(lg, definition[0]);
         // 必要な内部項目が1つでも見つからない版では、ここまで来ないので記録を始めない
         DataUpdateHandler[] hs = (DataUpdateHandler[]) Stream.field(qm, "updateHandlers");
         if (!Arrays.asList(hs).contains(this)) {
@@ -149,27 +165,34 @@ final class ProductAgent implements DataUpdateHandler, StatusChangeListener, Con
         }
         Object running = Stream.field(qm, "dataUpdater");
         if (running != null && !Arrays.asList((DataUpdateHandler[]) Stream.field(running, "handlers")).contains(this)) Stream.setField(running, "handlers", hs);
-        selected = onEdt(new Callable<List<Object>>() { public List<Object> call() throws Exception {
-            ProductCatalog c = ProductCatalog.read(lg);
-            c.listen(ProductAgent.this);
-            return c.selected();
-        } });
         if (lg.isLogging()) everLogged = true;
         else recorder.loggingStopped();
         ready = true;
     }
 
-    private void updateFingerprint(EcuLogger lg) {
-        String path = String.valueOf(lg.getSettings().getLoggerDefinitionFilePath());
-        File f = new File(path);
-        long stamp = f.lastModified() * 31 + f.length();
-        if (path.equals(definitionPath) && stamp == definitionStamp) return;
-        try {
-            fingerprint = ProductCatalog.fingerprint(f);
-            recorder.setFingerprint(fingerprint);
-            definitionPath = path;
-            definitionStamp = stamp;
-        } catch (IOException e) { Agent.log("logger definition not readable: " + e.getClass().getName()); }
+    /**
+     * 指紋は「RomRaider が読み込んだ定義」のもの。読込後にファイルだけ差し替わったら、読み直されるまで unknown にする
+     * （古い定義で換算した値に新しい定義の指紋を付けない）。
+     */
+    private void updateFingerprint(EcuLogger lg, Object definition) {
+        File f = new File(String.valueOf(lg.getSettings().getLoggerDefinitionFilePath()));
+        String stamp = f.getPath() + "|" + f.lastModified() + "|" + f.length();
+        if (definition != loadedDefinition && definition != null) {
+            try {
+                if (!stamp.equals(loadedStamp) || loadedFingerprint.equals("unknown")) loadedFingerprint = ProductCatalog.fingerprint(f);
+                loadedStamp = stamp;
+                loadedDefinition = definition;
+            } catch (IOException e) {
+                loadedFingerprint = "unknown";
+                Agent.log("logger definition not readable: " + e.getClass().getName());
+            }
+        }
+        String now = stamp.equals(loadedStamp) ? loadedFingerprint : "unknown";
+        if (!now.equals(fingerprint)) {
+            if (now.equals("unknown")) Agent.log("logger definition file changed after RomRaider loaded it; fingerprint unknown until it is reloaded");
+            fingerprint = now;
+            recorder.setFingerprint(now);
+        }
     }
 
     static <T> T onEdt(final Callable<T> c) throws Exception {
@@ -217,7 +240,9 @@ final class ProductAgent implements DataUpdateHandler, StatusChangeListener, Con
             }
             recorder.sample(r.getTimestamp(), System.currentTimeMillis(), ProductCatalog.ecuId(lg), ids, names, units, values, epoch, external);
         } catch (Throwable e) {
-            handlerErrors.incrementAndGet();
+            recorder.missed("processing_error");
+            // ログへの書込みは配信スレッドを止めるが、原因を残すため最初の1回だけ行う
+            if (handlerErrors.incrementAndGet() == 1) Agent.log("sample not processed: " + e);
         }
     }
     private final AtomicLong handlerErrors = new AtomicLong();
@@ -273,6 +298,7 @@ final class ProductAgent implements DataUpdateHandler, StatusChangeListener, Con
     public void stopped() { reading = false; recorder.loggingStopped(); }
 
     public void ecuInit(String ecuId) { recorder.note("ecu_connected", Json.obj("ecu_id", ecuId)); }
+    public void badFrame(long at) { recorder.badFrame(at); }
     public void linkError(long count, String message) { recorder.note("link_error", Json.obj("count", count, "message", message)); }
 
     // ---------- API ----------
@@ -379,6 +405,7 @@ final class ProductAgent implements DataUpdateHandler, StatusChangeListener, Con
     private ProductApply.Reply catalog() throws Exception {
         final EcuLogger lg = Agent.logger();
         if (lg == null || !ready) return new ProductApply.Reply(503, Json.obj("error", "not_ready"));
+        if (fingerprint.equals("unknown")) return new ProductApply.Reply(503, Json.obj("error", "definition_unknown"));
         List<Object> parameters = onEdt(new Callable<List<Object>>() { public List<Object> call() throws Exception { return ProductCatalog.read(lg).parameters(); } });
         String ecuId = ProductCatalog.ecuId(lg);
         return new ProductApply.Reply(200, Json.obj("definition_fingerprint", fingerprint, "logger_version", loggerVersion, "ecu_id", ecuId,

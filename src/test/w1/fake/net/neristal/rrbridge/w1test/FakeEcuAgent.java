@@ -28,7 +28,7 @@ import java.util.Map;
  * 127.0.0.1:&lt;port&gt; で合成ECUの状態と「利用者の画面操作」を指示できるようにする。
  * 通常の起動コマンドのまま使えるよう、環境変数 JAVA_TOOL_OPTIONS からも渡せる。
  *
- *   /ecu?mode=normal|silent&amp;delay=40&amp;id=2F04785006
+ *   /ecu?mode=normal|silent&amp;delay=40&amp;id=2F04785006&amp;bad=3
  *   /raw?address=14&amp;value=200
  *   /logging?on=true        /csv?on=true
  *   /select?id=P2&amp;on=true[&amp;tab=graphTab]
@@ -73,6 +73,7 @@ public final class FakeEcuAgent {
         if (path.equals("/ecu")) {
             if (q.containsKey("mode")) FakeEcu.mode = q.get("mode");
             if (q.containsKey("delay")) FakeEcu.delayMs = Long.parseLong(q.get("delay"));
+            if (q.containsKey("bad")) FakeEcu.BAD.set(Integer.parseInt(q.get("bad")));
             if (q.containsKey("id")) FakeEcu.ecuId = q.get("id");
             return "ok";
         }

@@ -12,18 +12,27 @@ final class Labels {
 
     static String recording(AgentView a) {
         if (a.status == null) return a.running ? "RomRaiderの記録機能から応答を得られません" : "RomRaiderは起動していません";
-        Object state = a.recording("state"), reason = a.recording("reason"), hz = a.recording("recent_hz");
+        Object state = a.recording("state"), reason = a.recording("reason"), hz = a.recording("recent_hz"), drops = a.recording("drop_count");
         String source = "synthetic".equals(a.status.get("source_kind")) ? "（試験用の合成データ）" : "";
-        if ("recording".equals(state)) return "記録中" + source + (hz instanceof Number ? String.format("（毎秒 %.1f 回）", ((Number) hz).doubleValue()) : "");
+        if ("recording".equals(state)) return "記録中" + source + (hz instanceof Number ? String.format("（毎秒 %.1f 回）", ((Number) hz).doubleValue()) : "")
+                + (drops instanceof Number && ((Number) drops).longValue() > 0 ? "、保存できなかった計測 " + drops + " 件" : "");
         if ("no_binding".equals(reason)) return "未登録のため記録していません";
         if ("ecu_mismatch".equals(reason)) return "登録時と違うECUのため記録していません";
         if ("writer_locked".equals(reason)) return "別のRomRaiderが記録中のため記録していません";
         if ("write_error".equals(reason)) return "記録を保存できません。空き容量を確認してください";
+        if (Boolean.FALSE.equals(a.status.get("ready"))) return "RomRaiderの準備中です（続くときは、この版のRomRaiderに対応していない可能性があります）";
+        Object broken = a.status.get("handler_error_count");
+        if (a.logging()) return broken instanceof Number && ((Number) broken).longValue() > 0 ? "計測値を処理できず、記録できていません（logs の agent.log を管理者へ送ってください）"
+                : "計測値を待っています（ECUの応答と、RomRaiderで選んだ項目を確かめてください）";
         return "待機中（RomRaiderでロギングを開始すると記録します）";
     }
 
     static String server(AppService.View v) {
-        return v.binding == null ? "未登録" : v.halted ? "再登録が必要です" : v.connected ? "正常" : "未接続";
+        return v.binding == null ? "未登録" : v.halted ? "再登録が必要です" : v.connected ? v.linkError ? "応答あり（送信に失敗しています）" : "正常" : "未接続";
+    }
+
+    static String unsent(Outbox.Totals t) {
+        return t.unsent + " 件" + (t.waitingBytes < 0 ? "（確認中）" : t.waitingBytes > 0 ? "（ほかに取込待ちの記録があります）" : "");
     }
 
     static String local(String utc) {
@@ -40,8 +49,19 @@ final class Labels {
             Map<?, ?> m = (Map<?, ?>) last;
             b.append("、前回: ").append(command(String.valueOf(m.get("state")))).append(m.get("reason") == null ? "" : "（" + m.get("reason") + "）");
         }
+        String now = v.remoteEnabled ? trouble(v.remote.get("last_result")) : "";
         if (unknown(v) != null) b.append("、結果不明の変更があります");
+        else if (!now.isEmpty()) b.append("、").append(now);
         return b.toString();
+    }
+
+    /** 計画を受け取れない状態のときだけ文を返す */
+    private static String trouble(Object lastResult) {
+        String r = String.valueOf(lastResult);
+        if (r.equals("action_required")) return "前の変更の結果がServerで未確定のため、次の計画を受け取れません。Serverの管理者に確定を依頼してください";
+        if (r.contains("STALE_CLIENT_STATE")) return "PCの時計が過去へ戻ったため、計画を確認できません。PCの時刻を確かめてください";
+        if (r.equals("server_state_unknown")) return "Serverにこの端末の変更履歴がありません。Serverの管理者に確認してください";
+        return r.matches("(reconcile|claim|report):.*") ? "計画の確認に失敗しています（" + r + "）" : "";
     }
 
     /** 利用者の確認を待っている、結果不明の command_id。無ければ null */

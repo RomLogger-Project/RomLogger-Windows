@@ -23,14 +23,18 @@ set "ROMLOGGER_CFG=%LOCALAPPDATA%\RomLogger\config.properties"
 if not exist "%ROMLOGGER_CFG%" goto defaults
 for /f "usebackq delims=" %%I in (`%PS% -NoProfile -NonInteractive -Command "$m=[regex]::Match([IO.File]::ReadAllText($env:ROMLOGGER_CFG),'(?m)^romraider\.dir=(.+?)\r?$'); if($m.Success){$p=[regex]::Unescape($m.Groups[1].Value); if($p -match '[^\x20-\x7e]'){$p=(New-Object -ComObject Scripting.FileSystemObject).GetFolder($p).ShortPath}; [Console]::Out.WriteLine($p)}" 2^>nul`) do set "RR=%%I"
 if not defined RR goto defaults
-if exist "%RR%\RomRaider.jar" goto found
+if exist "%RR%\RomRaider.jar" if exist "%RR%\runtime\bin\javaw.exe" goto found
 
 :defaults
-rem 2) standard install folders
+rem 2) standard install folders. One without the bundled Java is skipped, another may have it.
+set "NOJAVA="
 set "RR=C:\Program Files (x86)\RomRaider"
-if exist "%RR%\RomRaider.jar" goto found
+if exist "%RR%\RomRaider.jar" if exist "%RR%\runtime\bin\javaw.exe" goto found
+if exist "%RR%\RomRaider.jar" set "NOJAVA=1"
 set "RR=C:\Program Files\RomRaider"
-if exist "%RR%\RomRaider.jar" goto found
+if exist "%RR%\RomRaider.jar" if exist "%RR%\runtime\bin\javaw.exe" goto found
+if exist "%RR%\RomRaider.jar" set "NOJAVA=1"
+if defined CONSOLE if defined NOJAVA goto e_runtime
 if defined CONSOLE goto e_romraider
 
 rem 3) ask

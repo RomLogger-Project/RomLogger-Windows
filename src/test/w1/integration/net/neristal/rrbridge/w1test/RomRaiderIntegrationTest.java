@@ -59,6 +59,7 @@ public final class RomRaiderIntegrationTest {
         api = freePort();
         fake = freePort();
         write(new File(data, "config.properties"), "agent.port=" + api + "\n");
+        final long definitionTime = new File(home, "logger_test.xml").lastModified();
         Process first = start("romraider.log", home, fake, false);
 
         section("API access");
@@ -149,6 +150,26 @@ public final class RomRaiderIntegrationTest {
         fake("/ecu?mode=normal");
         waitObservations(5);
         check(run2.equals(rec("run_id")) && segment.equals(rec("segment_id")), "reconnection keeps run and segment");
+
+        section("a corrupted frame is not a new observation");
+        long badBefore = dropped(run2, "bad_frame"), errorsBefore = ((Number) status().get("link_error_count")).longValue();
+        fake("/ecu?bad=3");
+        waitStatus("bad frames counted", new Cond() { public boolean ok(Map<String, Object> s) { return ((Number) s.get("link_error_count")).longValue() >= errorsBefore + 3; } });
+        waitObservations(5);
+        check(dropped(run2, "bad_frame") == badBefore + 3, "each response rebuilt from the previous frame is dropped and counted");
+        check(run2.equals(rec("run_id")) && segment.equals(rec("segment_id")), "the run and segment continue");
+
+        section("definition file replaced while RomRaider is open");
+        File definition = new File(home, "logger_test.xml");
+        byte[] original = Files.readAllBytes(definition.toPath());
+        Files.write(definition.toPath(), " ".getBytes("UTF-8"), StandardOpenOption.APPEND);
+        for (int i = 0; i < 40 && raw("GET", "/v1/catalog", TOKEN, null, null, null).code == 200; i++) Thread.sleep(250);
+        check(raw("GET", "/v1/catalog", TOKEN, null, null, null).code == 503, "a changed file is not presented as the loaded definition");
+        Files.write(definition.toPath(), original);
+        definition.setLastModified(definitionTime);
+        for (int i = 0; i < 40 && raw("GET", "/v1/catalog", TOKEN, null, null, null).code != 200; i++) Thread.sleep(250);
+        check(raw("GET", "/v1/catalog", TOKEN, null, null, null).code == 200, "restored file is recognised");
+        waitObservations(5);
 
         section("apply: refusals");
         check("unknown_parameter".equals(apply(plan("P1", "rpm", "NOPE", "x")).body.get("reason")), "unknown item");
@@ -319,6 +340,16 @@ public final class RomRaiderIntegrationTest {
         String log = new String(Files.readAllBytes(new File(data, "logs/agent.log").toPath()), StandardCharsets.UTF_8);
         check(!log.contains(TOKEN), "token is not logged");
         check(!new File(data, "inbox").exists() && !new File(home, "Documents").exists(), "PoC lane was not started");
+    }
+
+    static long dropped(String run, String type) throws Exception {
+        long n = 0;
+        for (String[] r : journal(device, run))
+            if (r[0].equals("R") && r[2].equals("gap")) {
+                Map<String, Object> b = Json.parseObject(r[8]);
+                if (type.equals(b.get("event_type"))) n += Json.integer(Json.object(b, "data"), "dropped_samples");
+            }
+        return n;
     }
 
     // ---------- 原本の検査 ----------

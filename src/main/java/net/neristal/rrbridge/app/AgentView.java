@@ -27,6 +27,8 @@ final class AgentView {
         catch (IOException e) { return new AgentView(true, null); }
     }
 
+    boolean logging() { return status != null && Boolean.TRUE.equals(status.get("logging")); }
+
     Object recording(String key) {
         Map<String, Object> r = status == null ? null : Json.object(status, "recording");
         return r == null ? null : r.get(key);

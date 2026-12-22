@@ -3,6 +3,7 @@ package net.neristal.rrbridge.app;
 import net.neristal.rrbridge.common.Json;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,10 @@ final class Delivery {
     private final WireClient server;
     private final ServerLink link;
     private int failures, turn;
+    /** 同じものを何回続けて拒否されたら隔離するか。Server側の一時的な不具合で全件を隔離しないため */
+    int patience = 10;
+    private String refusedId;
+    private int refusedTimes;
 
     Delivery(Binding binding, Outbox box, WireClient server, ServerLink link) {
         this.binding = binding;
@@ -44,8 +49,21 @@ final class Delivery {
         if (p != null) { profile(p.get("profile_id"), p.get("body")); return true; }
         Outbox.Batch b = box.nextBatch(++turn % 4 == 0, MAX_RECORDS, MAX_BYTES);
         if (b == null) return false;
-        send(b.runId, b.records);
+        List<Outbox.Rec> refused = new ArrayList<Outbox.Rec>();
+        List<String> reasons = new ArrayList<String>();
+        send(b.runId, b.records, refused, reasons);
+        // 1件も通らないときは記録ではなく Server の側を疑い、しばらくは隔離せずに待つ
+        if (!refused.isEmpty() && refused.size() == b.records.size() && !giveUp(refused.get(0).recordId))
+            throw link.failure("delivery", "Serverがすべての記録を拒否しています（" + reasons.get(0) + "）。未送信のまま送り直します");
+        for (int i = 0; i < refused.size(); i++) box.quarantine(b.runId, refused.get(i), reasons.get(i));
+        if (!refused.isEmpty()) link.ok("delivery"); // 応答は得られている
         return true;
+    }
+
+    private boolean giveUp(String id) {
+        refusedTimes = id.equals(refusedId) ? refusedTimes + 1 : 1;
+        refusedId = id;
+        return refusedTimes >= patience;
     }
 
     private void profile(String id, String body) throws Exception {
@@ -56,14 +74,18 @@ final class Delivery {
                 && ("registered".equals(status) || "already_registered".equals(status))) {
             box.profileState(id, Outbox.REGISTERED);
             link.ok("delivery");
-        } else if (rejected(r)) box.quarantineProfile(id, r.errorCode());
+        } else if (rejected(r)) {
+            if (!giveUp(id)) throw link.failure("delivery", r);
+            box.quarantineProfile(id, r.errorCode());
+        }
         else throw link.failure("delivery", r);
     }
 
     /** 製品Serverのエラー形式を持つ 409/422 だけを恒久的な拒否とみなす（中継機器の応答では隔離しない） */
     private static boolean rejected(WireClient.Result r) { return (r.status == 409 || r.status == 422) && !r.errorCode().isEmpty(); }
 
-    private void send(String run, List<Outbox.Rec> list) throws Exception {
+    /** 届いた分は確定し、1件ずつにしても拒否されたものを refused へ入れる */
+    private void send(String run, List<Outbox.Rec> list, List<Outbox.Rec> refused, List<String> reasons) throws Exception {
         WireClient.Result r = post(run, list);
         // 同時処理の競合は一時的なことがあるので、そのまま1回だけ送り直す
         if (r.status == 409 && r.errorCode().equals("DATABASE_CONSTRAINT_CONFLICT")) r = post(run, list);
@@ -77,11 +99,11 @@ final class Delivery {
         }
         if (list.size() > 1 && (rejected(r) || r.status == 413)) {
             int half = list.size() / 2;
-            send(run, list.subList(0, half));
-            send(run, list.subList(half, list.size()));
+            send(run, list.subList(0, half), refused, reasons);
+            send(run, list.subList(half, list.size()), refused, reasons);
         } else if (rejected(r) || r.status == 413 && !r.errorCode().isEmpty()) {
-            box.quarantine(run, list.get(0), r.errorCode());
-            link.ok("delivery"); // 応答は得られている
+            refused.add(list.get(0));
+            reasons.add(r.errorCode());
         }
         else throw link.failure("delivery", r);
     }

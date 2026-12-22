@@ -31,7 +31,7 @@ public final class RemoteRealServerMain {
         agent.autoMs = 1000;
         RemotePlanClient.Gate gate = new RemotePlanClient.Gate() {
             @Override public boolean remoteEnabled() { return enabled; }
-            @Override public void suspendRemote() { enabled = false; }
+            @Override public boolean suspendRemote() { enabled = false; return true; }
             @Override public boolean profileRegistered(String id) { return registered.contains(id); }
         };
         final RemotePlanClient client = new RemotePlanClient(new Binding(a[0], device, vehicle, "synthetic", new File(a[3])), server,

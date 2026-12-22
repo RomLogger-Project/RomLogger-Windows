@@ -17,12 +17,14 @@ import java.util.Map;
 /** 入口。引数なし=画面、pair / status / run / selftest = コマンド。秘密は引数で受け取らない。 */
 public final class Main {
     private static final PrintStream OUT = System.out;
+    /** 参照を手放すと、新しい Java では GC がロックを閉じてしまう */
+    private static AppLock held;
 
     /** RemotePlanClient（app.remote）を RemoteRunner として渡す。Gate の判断は AppService.Session が持つ */
     static final RemoteRunner.Factory REMOTE = (b, server, agent, gate, commandsDb) -> {
         final RemotePlanClient client = new RemotePlanClient(b, server, agent, new RemotePlanClient.Gate() {
             @Override public boolean remoteEnabled() { return gate.remoteEnabled(); }
-            @Override public void suspendRemote() { gate.suspendRemote(); }
+            @Override public boolean suspendRemote() { return gate.suspendRemote(); }
             @Override public boolean profileRegistered(String id) { return gate.profileRegistered(id); }
         }, commandsDb);
         return new RemoteRunner() {
@@ -69,7 +71,7 @@ public final class Main {
         switch (command) {
             case "status": return status(paths);
             case "selftest": return selfTest(paths);
-            case "": case "run": case "pair": break;
+            case "": case "run": case "pair": case "requeue": break;
             default: return usage();
         }
         AppLock lock = AppLock.acquire(paths);
@@ -79,7 +81,9 @@ public final class Main {
             if (command.isEmpty() && !GraphicsEnvironment.isHeadless()) MainWindow.alert(text);
             return 3;
         }
+        held = lock;
         if (command.equals("pair")) return pair(paths);
+        if (command.equals("requeue")) return requeue(paths);
         AppService service = new AppService(paths, new SecretStore(), REMOTE);
         service.start();
         if (command.isEmpty()) { MainWindow.open(service); return -1; }
@@ -89,16 +93,28 @@ public final class Main {
     }
 
     private static int usage() {
-        System.err.println("使い方: java -jar romlogger-app.jar [pair|status|run|selftest]\n  pair は標準入力の1行目に Server URL、2行目にペアリングコードを読みます");
+        System.err.println("使い方: java -jar romlogger-app.jar [pair|status|run|selftest|requeue]\n  pair は標準入力の1行目に Server URL、2行目にペアリングコードを読みます\n  requeue は隔離した記録を未送信へ戻します（Server側の不具合が直った後に使います）");
         return 2;
     }
 
     private static int pair(AppPaths paths) throws Exception {
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         String url = in.readLine(), code = in.readLine();
+        if (new BindingStore(paths, new SecretStore()).load() != null && AgentView.fetch(AgentView.client(new AppConfig(paths))).logging()) {
+            System.err.println(AppService.STOP_LOGGING_FIRST);
+            return 1;
+        }
         Enrollment.Outcome o = new Enrollment(new BindingStore(paths, new SecretStore()), 20000).enroll(url, code);
         (o.ok() ? OUT : System.err).println(o.message());
         return o.ok() ? 0 : 1;
+    }
+
+    private static int requeue(AppPaths paths) throws Exception {
+        Binding b = new BindingStore(paths, new SecretStore()).load();
+        if (b == null) { System.err.println("未登録です"); return 1; }
+        Outbox box = new Outbox(new File(b.dir, "outbox.db"));
+        try { OUT.println("隔離から未送信へ戻した記録: " + box.requeue() + " 件"); } finally { box.close(); }
+        return 0;
     }
 
     /** 動作中のアプリを邪魔しない読み取りだけ */

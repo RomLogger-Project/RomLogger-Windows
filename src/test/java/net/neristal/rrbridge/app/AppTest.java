@@ -72,7 +72,7 @@ public final class AppTest {
         final ServerLink link = new ServerLink();
         final JournalImporter importer = new JournalImporter(b, box);
         final Delivery delivery = new Delivery(b, box, new WireClient(server.url(), TOKEN, 2000), link);
-        Rig() throws Exception {}
+        Rig() throws Exception { delivery.patience = 1; }
         void drain() throws Exception { for (int i = 0; i < 1000 && delivery.step() == 0; i++) { } }
         @Override public void close() throws Exception { box.close(); server.close(); }
     }
@@ -83,6 +83,7 @@ public final class AppTest {
         ackLossAndMismatch();
         haltAndBackoff();
         poison();
+        blanketRefusal();
         profileRejected();
         order();
         killDuringImport();
@@ -110,8 +111,9 @@ public final class AppTest {
             Journal j = new Journal(r.b, "2026-12-22T10:00:00.000Z", "synthetic", "-").add(200);
             r.importer.pass(false, null);
             check("最初の走査では取り込まない（書込直後の行を避ける）", r.box.totals().unsent == 0);
+            check("未取込を0件と見せない", r.box.totals().waitingBytes == j.file.length() && Labels.unsent(r.box.totals()).contains("取込待ち") && Labels.unsent(new Outbox.Totals()).contains("確認中"));
             importAll(r.importer, false, null);
-            check("200件取込", r.box.totals().unsent == 200);
+            check("200件取込", r.box.totals().unsent == 200 && Labels.unsent(r.box.totals()).equals("200 件"));
             check("先に定義を登録", r.delivery.step() == 0 && r.server.count("profile-revisions") == 1 && r.box.profileRegistered(j.profile));
             // Serverは保存したが応答が届かない
             r.server.fault = (s, p, b, x) -> { if (!p.endsWith("batches")) return null; s.commit(b); return 0; };
@@ -150,6 +152,8 @@ public final class AppTest {
             check("5xxは指数バックオフ", r.delivery.step() == 4000 && r.delivery.step() == 8000);
             r.server.fault = (s, p, b, x) -> { FakeServer.send(x, 422, "proxy says no"); return 0; };
             check("Server形式でない422では隔離しない", r.delivery.step() == 16000 && r.box.totals().quarantined == 0 && r.box.totals().unsent == 5);
+            r.server.fault = (s, p, b, x) -> { FakeServer.send(x, 403, "<html>portal</html>"); return 0; };
+            check("製品Server以外の403では停止しない", r.delivery.step() > 0 && !r.link.halted());
             r.server.fault = (s, p, b, x) -> 401;
             r.delivery.step();
             check("401で停止", r.link.halted() && r.link.errors().get(0).contains("再登録"));
@@ -161,6 +165,12 @@ public final class AppTest {
             j.add(5);
             importAll(r.importer, false, null);
             check("停止中も取込は続き、データは残る", r.box.totals().unsent == 10);
+            check("5分たつまで試さず、たてば1回だけ試す", !r.link.probe(System.nanoTime() + 299000000000L) && r.link.probe(System.nanoTime() + 301000000000L) && !r.link.probe(System.nanoTime() + 302000000000L));
+            r.link.ok("delivery");
+            check("状態報告が通るまでは再開しない", r.link.halted());
+            r.link.ok("status");
+            r.drain();
+            check("Server側で直れば自動で再開する", !r.link.halted() && r.link.errors().isEmpty() && r.box.totals().unsent == 0);
         }
     }
 
@@ -186,6 +196,26 @@ public final class AppTest {
             r.drain();
             r.drain();
             check("Server側に定義が無ければ登録し直して送る（隔離しない）", r.server.records.size() == 230 && r.box.totals().quarantined == 1);
+        }
+    }
+
+    /** Server側の一時的な不具合で全件が拒否されても、隔離で終わらせない */
+    static void blanketRefusal() throws Exception {
+        try (Rig r = new Rig()) {
+            r.delivery.patience = 3;
+            new Journal(r.b, "2026-12-22T10:00:00.000Z", "synthetic", "-").add(300);
+            importAll(r.importer, false, null);
+            r.delivery.step();
+            r.server.fault = (s, p, b, x) -> 422;
+            check("全件拒否では隔離せず待つ", r.delivery.step() > 0 && r.delivery.step() > 0 && r.box.totals().quarantined == 0 && r.box.totals().unsent == 300 && !r.link.errors().isEmpty());
+            r.delivery.step();
+            check("続けば隔離して先へ進む", r.box.totals().quarantined == 128 && r.box.totals().unsent == 172);
+            r.server.fault = null;
+            r.drain();
+            check("直れば残りは送る", r.server.records.size() == 172 && r.link.errors().isEmpty());
+            check("隔離を未送信へ戻せる", r.box.requeue() == 128 && r.box.totals().quarantined == 0 && r.box.totals().unsent == 128);
+            r.drain();
+            check("戻した分も届き、件数が合う", r.server.records.size() == 300 && r.box.totals().unsent == 0 && r.box.totals().unsentBytes == 0 && r.box.totals().acked == 300);
         }
     }
 
@@ -331,6 +361,11 @@ public final class AppTest {
             check("合成データでは実測済みにしない", r.box.number("SELECT count(*) FROM verified") == 0);
             new Journal(r.b, "2026-12-22T10:00:00.000Z", "ecu", "3D12594006").add(2);
             importAll(r.importer, false, null);
+            r.importer.allowedEcus(java.util.Arrays.asList(r.importer.earliestEcu()));
+            Journal other = new Journal(r.b, "2026-12-22T09:30:00.000Z", "ecu", "4B12785207").add(2);
+            importAll(r.importer, false, null);
+            check("固定後は別のECUのrunを取り込まずに表示する", r.importer.errors().get(other.run).contains("4B12785207") && r.box.number("SELECT count(*) FROM journals WHERE run_id=?", other.run) == 0);
+            check("最初のECUは開始時刻で選ぶ", "4B12785207".equals(r.importer.earliestEcu()));
             check("実ECUの観測だけ実測済みにする", r.box.column("SELECT ecu_id||parameter_id FROM verified").equals(java.util.Arrays.asList("3D12594006P8")));
         }
     }
@@ -422,11 +457,11 @@ public final class AppTest {
             one.fault = (s, path, b, x) -> path.contains("/enrollment/") ? null : (Integer) 500; // 旧Serverには届かない
             try (AppService a = new AppService(p, new SecretStore(), null)) {
                 a.start();
-                check("旧割当の登録", a.pair(one.url(), CODE).ok());
+                check("旧割当の登録", a.enroll(one.url(), CODE).ok());
                 Binding old = a.view().binding;
                 Journal j = new Journal(old, "2026-12-22T10:00:00.000Z", "synthetic", "-").add(20);
                 check("旧割当の未送信がある", until(() -> a.view().totals.unsent == 20, 60000));
-                check("登録し直し", a.pair(two.url(), CODE).ok());
+                check("登録し直し", a.enroll(two.url(), CODE).ok());
                 Binding now = a.view().binding;
                 Journal k = new Journal(now, "2026-12-22T11:00:00.000Z", "synthetic", "-").add(7);
                 check("新しい記録は送る", until(() -> two.records.size() == 7 && a.view().totals.acked == 7, 60000));
@@ -459,6 +494,10 @@ public final class AppTest {
             check("状態報告は約10秒間隔", rep.step(v) == 10000);
             Map<String, Object> body = Json.parseObject(r.server.bodies.get(0));
             check("状態報告の内容", body.get("logger_state").equals("logging") && Json.object(body, "acquisition").get("recent_hz").equals(9.5) && Json.object(body, "spool").get("unacked_records").equals(0L));
+            Map<String, Object> foreign = Json.object(rep.build(AgentView.fetch(ac), new Outbox.Totals(), 0), "acquisition");
+            check("同じ端末なら取得速度を報告", foreign.get("recent_hz") != null);
+            foreign = Json.object(new StatusReporter(binding(temp(), r.server.url()), r.box, sc, r.link).build(v, new Outbox.Totals(), 0), "acquisition");
+            check("前の割当の値を新しい端末の値として報告しない", foreign.get("recent_hz") == null && foreign.get("drop_count").equals(0L));
             check("RomRaider停止中はnot_started", rep.build(AgentView.NONE, new Outbox.Totals(), 0).get("logger_state").equals("not_started"));
 
             CapabilityPublisher c = new CapabilityPublisher(r.b, r.box, sc, ac, r.link);
@@ -497,7 +536,7 @@ public final class AppTest {
             }; };
             AppService a = new AppService(p, new SecretStore(), f);
             a.start();
-            a.pair(s.url(), CODE);
+            check("未登録なら計測中でも登録できる", a.pair(s.url(), CODE).startsWith("登録しました"));
             Binding b = a.view().binding;
             agent.fault = (x, path, body, h) -> {
                 if (path.endsWith("status")) FakeServer.send(h, 200, Json.write(agentStatus(b, now[0].equals("3D12594006") ? "recording" : "blocked", now[0].equals("3D12594006") ? null : "ecu_mismatch", now[0])));
@@ -506,6 +545,8 @@ public final class AppTest {
             };
             Journal j = new Journal(b, "2026-12-22T10:00:00.000Z", "ecu", "3D12594006").add(3);
             check("最初の実ECU runでIDを固定", until(() -> a.bindings.ecuIds().equals(java.util.Arrays.asList("3D12594006")), 60000));
+            int asked = s.count("exchange");
+            check("計測中は登録し直さない（コードも送らない）", a.pair(s.url(), CODE).equals(AppService.STOP_LOGGING_FIRST) && s.count("exchange") == asked && a.view().binding.deviceId.equals(b.deviceId));
             now[0] = "4B12785207";
             check("違うECUを表示（自動では許可しない）", until(() -> "4B12785207".equals(a.view().ecuToAllow), 60000) && a.bindings.ecuIds().size() == 1);
             a.allowEcu("4B12785207");
@@ -548,6 +589,8 @@ public final class AppTest {
         List<String> got = Files.readAllLines(done.toPath());
         check("作業フォルダーと引数、起動前のcontrol.token", got.get(0).equals(rr.getCanonicalPath()) && got.contains("-javaagent:" + bridge) && got.contains("-Dromlogger.data=" + p.data) && got.get(got.size() - 2).equals("-logger") && got.get(got.size() - 1).equals(p.token.getPath()));
         check("二重に起動しない", refused(l).contains("既に起動"));
+        Files.write(javaw.toPath(), "#!/bin/sh\nexit 7\n".getBytes());
+        check("すぐに終わったら起動したと言わない", refused(new Launcher(p, c, bridge, 0)).contains("終了コード 7"));
     }
 
     static String refused(Launcher l) throws IOException { try { l.launch(); return ""; } catch (Launcher.Refused e) { return e.getMessage(); } }

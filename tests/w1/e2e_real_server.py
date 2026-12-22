@@ -193,6 +193,11 @@ class App:
         assert p.returncode == 0, "pair failed: " + p.stderr[-300:]
         return self.binding()
 
+    def pair_refused(self, url, code):
+        p = subprocess.run(self.cmd + ["pair"], input=f"{url}\n{code}\n", capture_output=True, encoding="utf-8", timeout=60)
+        assert p.returncode == 1 and code not in p.stdout + p.stderr
+        return p.stderr
+
     def status(self):
         return subprocess.run(self.cmd + ["status"], capture_output=True, encoding="utf-8", timeout=60).stdout
 
@@ -393,7 +398,13 @@ def run_flow(f):
 
     app.kill(signal.SIGTERM)
     code = issue()
+    # The UI refuses to pair again while logging, so data of one car cannot start under another.
+    refused = app.pair_refused(s.origin, code)
+    assert "計測中は登録し直せません" in refused, refused
+    rr.ask("/logging", on="false")
+    time.sleep(2)
     device2, bound2 = app.pair(s.origin, code)
+    rr.ask("/logging", on="true")
     assert device2 != device and bound2 == vehicle
     f.secrets += [code, app.token(device2)]
     app.start()

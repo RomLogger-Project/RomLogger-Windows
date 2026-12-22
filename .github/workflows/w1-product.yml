@@ -1,8 +1,6 @@
 name: W1 product (Windows package, 32-bit Java 8, real Server E2E)
 on:
   pull_request:
-  push:
-    branches: ['sprint/w1-**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -163,7 +161,7 @@ jobs:
         run: |
           W="$(cygpath -u "$RUNNER_TEMP")"
           bash scripts/product/build-fake-ecu.sh "$W/rr32" "$W/fake"
-          unzip -q -o "$W"/package/*.zip 'RomLogger/*.jar' -d "$W/probe-src"
+          mkdir -p "$W/probe-src" && python -m zipfile -e "$(cygpath -m "$W"/package/*.zip)" "$(cygpath -m "$W/probe-src")"
           mkdir -p "$W/probe"
           javac --release 8 -Xlint:-options -encoding UTF-8 -cp "$(cygpath -m "$W/probe-src/RomLogger/romlogger-app.jar")" -d "$(cygpath -m "$W/probe")" tests/w1/LaunchProbe.java
           pwsh -NoProfile -File tests/w1/windows_package.ps1 -Zip "$(cygpath -w "$W"/package/*.zip)" -RomRaider "$(cygpath -w "$W/rr32")" \

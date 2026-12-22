@@ -67,6 +67,12 @@ final class ProductCatalog {
         for (Item i : items.values()) if (i.data instanceof EcuParameter) ((EcuParameter) i.data).addConvertorUpdateListener(l);
     }
 
+    /** 定義を読み直すと項目オブジェクトが作り直される。その見分け用（空なら null） */
+    Object definition() {
+        for (Item i : items.values()) if (i.type != 2) return i.data;
+        return null;
+    }
+
     static List<String> units(LoggerData d) {
         List<String> u = new ArrayList<String>();
         for (EcuDataConvertor c : d.getConvertors()) if (!u.contains(c.getUnits())) u.add(c.getUnits());
@@ -174,7 +180,7 @@ final class ProductCatalog {
     }
 
     // ---------- 0 の扱い ----------
-    private static final Pattern NON_FINITE_FUNCTION = Pattern.compile("(?i)\\b(log|ln|sqrt|asin|acos)\\s*\\(|\\^\\s*\\(?\\s*-");
+    private static final Pattern NON_FINITE_FUNCTION = Pattern.compile("(?i)\\b(log|ln|sqrt|asin|acos|pow|mod)\\s*\\(|\\^\\s*\\(?\\s*-|%");
 
     /**
      * RomRaider の変換器は計算結果が NaN/Inf のとき 0.0 を返す。式が非有限になり得る（変数で割る、log 等）項目の

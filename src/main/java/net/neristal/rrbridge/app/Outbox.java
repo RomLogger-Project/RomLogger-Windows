@@ -34,12 +34,15 @@ final class Outbox implements AutoCloseable {
 
     static final class Totals {
         long unsent, unsentBytes, acked, quarantined;
+        /** 原本にあってまだ台帳へ取り込んでいないバイト数。-1 = まだ調べていない */
+        long waitingBytes = -1;
         String lastSync;
     }
 
     interface Work<T> { T run() throws Exception; }
 
     private final Connection db;
+    volatile long waitingBytes = -1;
 
     Outbox(File file) throws Exception {
         AppPaths.mkdirs(file.getParentFile());
@@ -173,6 +176,22 @@ final class Outbox implements AutoCloseable {
         });
     }
 
+    /** 隔離した記録と定義を未送信へ戻す。送れないと分かっている記録（端末側の判定）は戻さない */
+    long requeue() throws Exception {
+        return tx(() -> {
+            sql("UPDATE profiles SET state=0,reason=NULL WHERE state=2");
+            long total = 0;
+            String where = " FROM records WHERE state=2 AND reason NOT LIKE 'LOCAL_%' AND run_id=?";
+            for (String run : column("SELECT run_id FROM journals WHERE quarantined>0")) {
+                long n = number("SELECT count(*)" + where, run), bytes = number("SELECT sum(size)" + where, run);
+                sql("UPDATE journals SET unsent=unsent+?,unsent_bytes=unsent_bytes+?,quarantined=quarantined-? WHERE run_id=?", n, bytes, n, run);
+                total += n;
+            }
+            sql("UPDATE records SET state=0,reason=NULL WHERE state=2 AND reason NOT LIKE 'LOCAL_%'");
+            return total;
+        });
+    }
+
     synchronized Totals totals() throws SQLException {
         Totals t = new Totals();
         try (Statement s = db.createStatement(); ResultSet r = s.executeQuery("SELECT coalesce(sum(unsent),0),coalesce(sum(unsent_bytes),0),coalesce(sum(acked),0),coalesce(sum(quarantined),0) FROM journals")) {
@@ -180,6 +199,7 @@ final class Outbox implements AutoCloseable {
             t.unsent = r.getLong(1); t.unsentBytes = r.getLong(2); t.acked = r.getLong(3); t.quarantined = r.getLong(4);
         }
         t.lastSync = meta("last_sync");
+        t.waitingBytes = waitingBytes;
         return t;
     }
 

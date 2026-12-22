@@ -64,9 +64,13 @@ final class Launcher {
         started = new ProcessBuilder(command(dir, bridge, data)).directory(dir).redirectErrorStream(true)
                 .redirectOutput(new File(AppPaths.WINDOWS ? "NUL" : "/dev/null")).start();
         started.getOutputStream().close();
+        try {
+            if (started.waitFor(3, java.util.concurrent.TimeUnit.SECONDS) && started.exitValue() != 0)
+                throw new Refused("RomRaiderがすぐに終了しました（終了コード " + started.exitValue() + "）。いつもの方法でRomRaiderを起動できるか確かめてください");
+        } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
     private boolean portInUse() {
-        try { new ServerSocket(romRaiderPort).close(); return false; } catch (IOException e) { return true; }
+        try { new ServerSocket(romRaiderPort, 1, java.net.InetAddress.getByName("127.0.0.1")).close(); return false; } catch (IOException e) { return true; }
     }
 }

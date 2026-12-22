@@ -14,6 +14,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class FakeEcu implements ConnectionManager {
     static volatile String mode = "normal"; // normal | silent
     static volatile long delayMs = 40;
+    /** 残り何回、壊れた応答を返すか */
+    static final java.util.concurrent.atomic.AtomicInteger BAD = new java.util.concurrent.atomic.AtomicInteger();
+    private static final org.apache.log4j.Logger LOGGER = org.apache.log4j.Logger.getLogger(FakeEcu.class);
     static volatile String ecuId = "2F04785006";
     /** アドレス → 生の値（0〜255）。無いアドレスは下位バイト */
     static final Map<Integer, Integer> MEMORY = new ConcurrentHashMap<Integer, Integer>();
@@ -51,8 +54,10 @@ public final class FakeEcu implements ConnectionManager {
             data[1 + i] = (byte) (v == null ? streaming[i] & 0xff : v);
         }
         byte[] answer = single ? concat(request, frame(data)) : frame(data);
-        if (!single && answer.length != response.length) {
-            // 長さが合わないとき RomRaider の接続層は前回の応答を写し、要求し直しを指示する
+        if (!single && (answer.length != response.length || BAD.get() > 0)) {
+            // 長さやチェックサムが合わないとき RomRaider の接続層はログだけ残し、前回の応答を写して要求し直しを指示する
+            if (answer.length == response.length) BAD.decrementAndGet();
+            LOGGER.error("J2534/ISO9141 Bad Data response: 00");
             answer = last;
             pollState.setNewQuery(true);
         } else if (!single) last = answer;

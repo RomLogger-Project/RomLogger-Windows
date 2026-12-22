@@ -7,7 +7,9 @@ import java.util.TreeMap;
 
 /** 製品Serverとの接続状態。401/403 で全送信を止める判断を Delivery・StatusReporter・CapabilityPublisher で共有する。 */
 final class ServerLink {
+    private static final long PROBE_NS = 300000000000L;
     private boolean halted, connected;
+    private long probedAt;
     /** 出した側（delivery/status/capability/net）→ 理由。片方の成功がもう片方の失敗を隠さないよう分けて持つ */
     private final Map<String, String> errors = new TreeMap<String, String>();
 
@@ -20,8 +22,20 @@ final class ServerLink {
     synchronized boolean halted() { return halted; }
     synchronized boolean connected() { return connected && !halted; }
     synchronized List<String> errors() { return new ArrayList<String>(errors.values()); }
+    /** 停止中でも、状態報告だけは5分ごとに試してよい（Server側で直ったら自動で再開する） */
+    synchronized boolean probe() { return probe(System.nanoTime()); }
+    synchronized boolean probe(long now) {
+        if (now - probedAt < PROBE_NS) return false;
+        probedAt = now;
+        return true;
+    }
+
     synchronized void ok(String who) {
-        if (halted) return;
+        if (halted) {
+            if (!who.equals("status")) return;
+            halted = false;
+            errors.remove("auth");
+        }
         connected = true;
         errors.remove(who);
         errors.remove("net");
@@ -32,9 +46,10 @@ final class ServerLink {
         return new Retry(why, retryAfterSec);
     }
 
-    /** 送信できなかった応答を分類する。401/403 はここで停止にする。 */
+    /** 送信できなかった応答を分類する。401 と製品Serverの「端末・車両の不一致」はここで停止にする（中継機器の403では止めない）。 */
     synchronized Retry failure(String who, WireClient.Result r) {
-        if (r.status == 401 || r.status == 403) {
+        if (r.status == 401 || r.status == 403 && r.errorCode().equals("DEVICE_SCOPE")) {
+            if (!halted) probedAt = System.nanoTime();
             halted = true;
             errors.clear();
             String why = "Serverがこの端末を認証しません（" + r.status + "）。再登録が必要です";
