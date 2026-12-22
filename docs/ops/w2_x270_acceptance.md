@@ -1,0 +1,107 @@
+# W2: X270 実機での受入手順（未実施）
+
+> **この手順はまだ一度も実行していません（NOT RUN）。** X270・実車・本番Serverに触れるので、始める前に所有者（zawa）の明示の許可が必要です。W1 の合成試験が通ったことは、許可の代わりになりません。
+
+読むだけの確認です。ECU書込、ROM読書込、DTC消去、リセット、OpenPortのファームウェア更新は行いません。RomRaider本体（`C:\Program Files (x86)\RomRaider`）は変更しません。
+
+## 中止の条件（どの段階でも）
+
+次のどれかが起きたら、アプリと RomRaider を閉じ、イグニッションをOFFにして「7. 元に戻す」へ進みます。
+
+- 警告灯の点灯、エンジンの不調、メーターの異常
+- RomRaider が固まる、または以前の起動方法でもつながらない
+- 別の車両名・別のECU IDのデータが Server に入った
+- 手順の「期待する結果」と違い、理由がその場で分からない
+
+走行中は操作しません。停車し、換気のよい場所で行います。バッテリー電圧にも注意します。
+
+## 0. 許可と準備
+
+所有者が次を確認し、日付とともに Issue に記録します。
+
+- [ ] X270 への導入
+- [ ] 停車中の実ECU読取
+- [ ] 接続先の Server（まず隔離したServer。本番は別に許可）
+- [ ] 段階6だけ: 遠隔の計測変更。**本番Serverの端末を `simulated` にしてはいけません。** 現行Serverは計画を「模擬端末」にだけ配る仕様です。実機へ配る方法（隔離Serverで行う、またはServer側の正式対応）を先に決めます
+
+使うZIPの名前、SHA256、`BUILD-INFO.txt` のコミットを控えます。
+
+## 1. 今の環境を控える
+
+1. RomRaider と RRBridge（旧PoC）を閉じます。
+2. PowerShell で退避します。コピーだけで、元のファイルは変えません。
+
+```powershell
+$to = "$env:USERPROFILE\Documents\OpenPortWork\backup-w2-$(Get-Date -Format yyyyMMdd-HHmm)"
+New-Item -ItemType Directory $to | Out-Null
+Copy-Item "$env:USERPROFILE\.RomRaider" "$to\dot-RomRaider" -Recurse
+Copy-Item "$env:USERPROFILE\Documents\OpenPortWork\RRBridge" "$to\RRBridge" -Recurse
+Get-FileHash "C:\Program Files (x86)\RomRaider\RomRaider.jar" | Tee-Object "$to\romraider-hash.txt"
+```
+
+- 期待する結果: `$to` に2つのフォルダーとハッシュが残る。
+- 中止: コピーでエラーが出た、または空き容量が 2GB 未満。
+
+## 2. 展開と起動
+
+1. `Get-FileHash` でZIPの SHA256 を配布元の値と比べます。
+2. ZIPを `C:\Users\zawa\Documents\RomLogger` などへ展開し、`RomLogger.cmd` を開きます。
+3. 画面から RomRaider を起動します。**OpenPortはまだ挿しません。**
+
+- 期待する結果: アプリの画面と、いつもの RomRaider Logger が開く。`C:\Program Files (x86)\RomRaider` の中は変わらない（RomRaider.jar のハッシュが同じ）。
+- 中止: ハッシュの不一致、管理者権限の要求、`E1`〜`E3` のエラーが案内どおりにしても直らない。
+
+## 3. 合成データで確認（車両なし）
+
+1. 試験用の車両を Server に作り、ペアリングコードを発行します。**実車の車両には登録しません。**
+2. アプリで登録し、自己試験（合成データ）を実行します。
+
+- 期待する結果: 未送信が0になり、Web Consoleに `synthetic` の記録が同じ件数で出る。
+- 中止: 件数が合わない、または `ecu` と表示される。
+
+## 4. 停車中の実ECU読取
+
+1. 実車の車両で発行したコードで登録し直します。
+2. OpenPortを挿し、イグニッションON（エンジン停止）、RomRaider で8項目程度を選び、接続して5分記録します。
+3. 問題がなければアイドリングで5分記録します。
+
+- 期待する結果: ECU IDが `2F04785006`。`記録中` の表示。取得速度が旧環境の目安（8項目で約8Hz、最低2Hz）に近い。値がRomRaiderの画面と合う。
+- 中止: 別のECU ID、2Hz未満が続く、通信エラーが増え続ける。
+
+## 5. 送信と通信断
+
+1. 記録を続けたまま Wi-Fi を2分切り、戻します。
+2. 記録中にアプリだけを閉じ、もう一度開きます。
+3. RomRaider の接続を止め、未送信が0になるまで待ちます。
+
+- 期待する結果: 切断中も RomRaider と記録は止まらない。復帰後に未送信が0になる。Server側で同じ run の sequence が 0 から連続し、重複がない。
+- 中止: 記録が止まる、欠けや重複がある、「再登録が必要」が出る。
+
+## 6. 遠隔の計測変更
+
+段階0で配送方法が決まり、許可がある場合だけ行います。停車・アイドリングのままです。
+
+1. アプリで遠隔変更を有効にします（既定は無効）。
+2. 今の計測と1〜2項目だけ違う計画を1件作り、承認して発行します。
+3. 続けてもう1件、元の項目に戻す計画を発行します。
+
+- 期待する結果: 発行から10秒以内に新しい項目の観測が入る。同じ run のまま segment が変わる。Serverの表示が application=`verified`、quality=`observed`。
+- 中止: 項目が戻らない、記録が止まる、結果が `unknown`。`unknown` のときは再発行せず、実際の選択項目を画面で確かめます。
+
+終わったら遠隔変更を無効に戻します。
+
+## 7. 元に戻す
+
+1. アプリと RomRaider を閉じます。
+2. 展開した RomLogger フォルダーを消します。
+3. いつものショートカット、または旧 `RRBridge\start-romraider-with-bridge.bat` で起動できることを確かめます。
+4. RomRaider の設定が変わっていたら、段階1の `dot-RomRaider` を `%USERPROFILE%\.RomRaider` へ戻します。
+5. 使わない端末は Server 側で失効します。
+
+記録（`%LOCALAPPDATA%\RomLogger`）は確認が終わるまで消しません。
+
+- 期待する結果: 旧環境が段階1の前と同じに動く。
+
+## 記録すること
+
+ZIPのSHA256、各段階の開始・終了時刻、期待どおりだったか、取得速度、run_id、画面の写し（トークン・コード・位置情報を写さない）。1つでも行っていない段階は NOT RUN と書きます。
