@@ -52,7 +52,7 @@ final class ProductAgent implements DataUpdateHandler, StatusChangeListener, Con
     private final AtomicLong changes = new AtomicLong();
     private volatile PollingState pollState;
     private final Map<String, Boolean> ambiguousZero = new ConcurrentHashMap<String, Boolean>();
-    private final String loggerVersion = ProductCatalog.loggerVersion();
+    private volatile String loggerVersion = "unknown";
     private int port;
 
     private volatile EcuLogger attached;
@@ -134,6 +134,8 @@ final class ProductAgent implements DataUpdateHandler, StatusChangeListener, Con
                 return null;
             } });
             attached = lg;
+            // Version の初期化は画像を読む。premain で触ると RomRaider より先に失敗させかねないので、画面ができてから読む
+            loggerVersion = ProductCatalog.loggerVersion();
             // 取り付け前に読取りを始めていたら readingData() の通知は受け取れない
             reading = lg.isLogging() && ProductCatalog.ecuId(lg) != null;
             Agent.log("attached to RomRaider " + loggerVersion);
@@ -318,7 +320,7 @@ final class ProductAgent implements DataUpdateHandler, StatusChangeListener, Con
             json = "{\"error\":\"internal_error\"}";
         }
         try { Util.reply(ex, code, json); }
-        catch (Throwable e) { Agent.log("api reply: " + e + java.util.Arrays.toString(e.getStackTrace())); }
+        catch (Throwable e) { Agent.log("api reply: " + e); }
         finally { ex.close(); }
     }
 

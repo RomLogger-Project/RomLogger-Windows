@@ -155,7 +155,7 @@ final class ProductCatalog {
     static String loggerVersion() {
         // 定数はコンパイル時に埋め込まれるため、実行中の RomRaider の値を読む
         try { return String.valueOf(Class.forName("com.romraider.Version").getField("VERSION").get(null)); }
-        catch (Throwable e) { return "unknown"; }
+        catch (Throwable e) { Agent.log("RomRaider version: " + e + " / " + e.getCause()); return "unknown"; }
     }
 
     static String fingerprint(File definition) throws IOException {
