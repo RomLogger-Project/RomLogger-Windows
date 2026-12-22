@@ -41,9 +41,9 @@ final class Launcher {
         return null;
     }
 
-    static List<String> command(File dir, File bridgeJar, File data) {
+    static List<String> command(File dir, String bridgeJar, String data) {
         return new ArrayList<String>(Arrays.asList(new File(dir, "runtime/bin/javaw.exe").getPath(),
-                "-javaagent:" + bridgeJar.getPath(), "-Dromlogger.data=" + data.getPath(),
+                "-javaagent:" + bridgeJar, "-Dromlogger.data=" + data,
                 "-Djava.library.path=lib/windows/32", "-Dawt.useSystemAAFontSettings=lcd", "-Dswing.aatext=true",
                 "-Xms64M", "-Xmx512M", "-jar", "RomRaider.jar", "-logger"));
     }
@@ -56,7 +56,12 @@ final class Launcher {
         if (started != null && started.isAlive() || AgentView.fetch(AgentView.client(config)).running || portInUse())
             throw new Refused("RomRaiderは既に起動しています。記録されていない場合は、RomRaiderを終了してからこのボタンで起動してください");
         config.controlToken(); // 起動前に必ず作る
-        started = new ProcessBuilder(command(dir, bridgeJar, paths.data)).directory(dir).redirectErrorStream(true)
+        String bridge, data;
+        try {
+            bridge = WindowsPath.forCommandLine(bridgeJar, bridgeJar.getAbsoluteFile().getParentFile(), System.getenv("ROMLOGGER_HOME_SHORT"));
+            data = WindowsPath.forCommandLine(paths.data, paths.data.getAbsoluteFile().getParentFile(), System.getenv("ROMLOGGER_LOCALAPPDATA_SHORT"));
+        } catch (IOException e) { throw new Refused(e.getMessage()); }
+        started = new ProcessBuilder(command(dir, bridge, data)).directory(dir).redirectErrorStream(true)
                 .redirectOutput(new File(AppPaths.WINDOWS ? "NUL" : "/dev/null")).start();
         started.getOutputStream().close();
     }

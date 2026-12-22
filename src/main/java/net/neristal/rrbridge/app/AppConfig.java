@@ -12,11 +12,18 @@ final class AppConfig {
     private static final String DEFAULT_ROMRAIDER = "C:\\Program Files (x86)\\RomRaider";
     private final AppPaths paths;
     private final Properties p;
+    private final String savedRomRaider;
 
     AppConfig(AppPaths paths) throws IOException {
         this.paths = paths;
         p = paths.config.isFile() ? AppPaths.load(paths.config) : new Properties();
+        savedRomRaider = p.getProperty("romraider.dir");
+        // RomLogger.cmd が見つけた（または利用者が選んだ）場所。保存は多重起動の排他を持つ AppService だけが行う
+        String found = System.getenv("ROMLOGGER_ROMRAIDER_DIR");
+        if (found != null && !found.isEmpty()) p.setProperty("romraider.dir", found);
     }
+
+    void saveFoundRomRaider() throws IOException { if (!romRaiderDir().equals(savedRomRaider) && p.containsKey("romraider.dir")) setRomRaiderDir(romRaiderDir()); }
 
     synchronized String romRaiderDir() { return p.getProperty("romraider.dir", DEFAULT_ROMRAIDER); }
 

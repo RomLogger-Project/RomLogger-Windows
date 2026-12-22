@@ -35,6 +35,7 @@ final class AppService implements AutoCloseable {
         this.paths = paths;
         AppPaths.mkdirs(paths.data);
         config = new AppConfig(paths);
+        config.saveFoundRomRaider();
         config.controlToken();
         bindings = new BindingStore(paths, secrets);
         launcher = new Launcher(paths, config, Launcher.defaultBridge());

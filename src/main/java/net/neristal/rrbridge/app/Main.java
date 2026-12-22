@@ -1,5 +1,7 @@
 package net.neristal.rrbridge.app;
 
+import net.neristal.rrbridge.app.remote.RemotePlanClient;
+
 import java.awt.GraphicsEnvironment;
 import java.io.BufferedReader;
 import java.io.File;
@@ -10,13 +12,26 @@ import java.io.RandomAccessFile;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 /** 入口。引数なし=画面、pair / status / run / selftest = コマンド。秘密は引数で受け取らない。 */
 public final class Main {
     private static final PrintStream OUT = System.out;
 
-    // ==== W1統合点: W1-D の RemotePlanClient をここで包んで返す。null の間は遠隔計画を動かさない ====
-    static final RemoteRunner.Factory REMOTE = null;
+    /** RemotePlanClient（app.remote）を RemoteRunner として渡す。Gate の判断は AppService.Session が持つ */
+    static final RemoteRunner.Factory REMOTE = (b, server, agent, gate, commandsDb) -> {
+        final RemotePlanClient client = new RemotePlanClient(b, server, agent, new RemotePlanClient.Gate() {
+            @Override public boolean remoteEnabled() { return gate.remoteEnabled(); }
+            @Override public void suspendRemote() { gate.suspendRemote(); }
+            @Override public boolean profileRegistered(String id) { return gate.profileRegistered(id); }
+        }, commandsDb);
+        return new RemoteRunner() {
+            @Override public long pollOnce() throws Exception { return client.pollOnce(); }
+            @Override public Map<String, Object> status() { return client.status(); }
+            @Override public void acknowledgeUnknown(String id) throws Exception { client.acknowledgeUnknown(id); }
+            @Override public void close() { client.close(); }
+        };
+    };
 
     /** 同じデータディレクトリでの多重起動を防ぐ。取れなければ null。プロセス終了で必ず外れる */
     static final class AppLock implements AutoCloseable {
