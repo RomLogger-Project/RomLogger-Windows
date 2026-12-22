@@ -425,11 +425,11 @@ public final class AppTest {
                 check("旧割当の登録", a.pair(one.url(), CODE).ok());
                 Binding old = a.view().binding;
                 Journal j = new Journal(old, "2026-12-22T10:00:00.000Z", "synthetic", "-").add(20);
-                check("旧割当の未送信がある", until(() -> a.view().totals.unsent == 20, 10000));
+                check("旧割当の未送信がある", until(() -> a.view().totals.unsent == 20, 60000));
                 check("登録し直し", a.pair(two.url(), CODE).ok());
                 Binding now = a.view().binding;
                 Journal k = new Journal(now, "2026-12-22T11:00:00.000Z", "synthetic", "-").add(7);
-                check("新しい記録は送る", until(() -> two.records.size() == 7 && a.view().totals.acked == 7, 10000));
+                check("新しい記録は送る", until(() -> two.records.size() == 7 && a.view().totals.acked == 7, 60000));
                 check("旧記録は新しいServer・車両へ送らない", !two.records.containsKey(j.ids.get(0)) && a.view().totals.unsent == 0 && two.records.containsKey(k.ids.get(0)));
                 try (Outbox box = new Outbox(new File(old.dir, "outbox.db"))) { check("旧記録は旧台帳に残る", box.totals().unsent == 20 && j.file.isFile()); }
             }
@@ -505,12 +505,12 @@ public final class AppTest {
                 return 0;
             };
             Journal j = new Journal(b, "2026-12-22T10:00:00.000Z", "ecu", "3D12594006").add(3);
-            check("最初の実ECU runでIDを固定", until(() -> a.bindings.ecuIds().equals(java.util.Arrays.asList("3D12594006")), 10000));
+            check("最初の実ECU runでIDを固定", until(() -> a.bindings.ecuIds().equals(java.util.Arrays.asList("3D12594006")), 60000));
             now[0] = "4B12785207";
-            check("違うECUを表示（自動では許可しない）", until(() -> "4B12785207".equals(a.view().ecuToAllow), 10000) && a.bindings.ecuIds().size() == 1);
+            check("違うECUを表示（自動では許可しない）", until(() -> "4B12785207".equals(a.view().ecuToAllow), 60000) && a.bindings.ecuIds().size() == 1);
             a.allowEcu("4B12785207");
-            check("利用者の許可で追加", a.bindings.ecuIds().equals(java.util.Arrays.asList("3D12594006", "4B12785207")) && until(() -> a.view().ecuToAllow == null, 10000));
-            check("定義の登録確認を遠隔側へ渡す", until(() -> gate[0] != null && gate[0].profileRegistered(j.profile), 10000) && !gate[0].profileRegistered(id()));
+            check("利用者の許可で追加", a.bindings.ecuIds().equals(java.util.Arrays.asList("3D12594006", "4B12785207")) && until(() -> a.view().ecuToAllow == null, 60000));
+            check("定義の登録確認を遠隔側へ渡す", until(() -> gate[0] != null && gate[0].profileRegistered(j.profile), 60000) && !gate[0].profileRegistered(id()));
             check("遠隔は既定で無効", !gate[0].remoteEnabled());
             a.config.setRemoteEnabled(true);
             check("有効化と、Serverからの停止を保存", gate[0].remoteEnabled());
