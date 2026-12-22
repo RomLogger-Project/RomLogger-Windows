@@ -407,7 +407,7 @@ public final class AppTest {
             check("binding.propertiesに秘密なし、credentialは0600", !new String(Files.readAllBytes(p.binding.toPath())).contains(TOKEN)
                     && (AppPaths.WINDOWS || java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(new File(b.dir, "credential").toPath())).equals("rw-------")));
 
-            Object[][] table = {{400, "ENROLLMENT_CODE_REJECTED", Enrollment.Status.CODE_REJECTED}, {422, "INVALID_REQUEST", Enrollment.Status.BAD_REQUEST}, {403, "HTTPS_REQUIRED", Enrollment.Status.HTTPS_REQUIRED},
+            Object[][] table = {{400, "ENROLLMENT_CODE_REJECTED", Enrollment.Status.CODE_REJECTED}, {422, "INVALID_REQUEST", Enrollment.Status.BAD_REQUEST}, {403, "HTTPS_REQUIRED", Enrollment.Status.HTTPS_REQUIRED}, {403, "", Enrollment.Status.REFUSED},
                 {503, "ENROLLMENT_UNAVAILABLE", Enrollment.Status.UNAVAILABLE}, {404, "HTTP_ERROR", Enrollment.Status.UNAVAILABLE}, {302, "", Enrollment.Status.WRONG_SERVER}};
             HashSet<String> messages = new HashSet<String>();
             for (Object[] t : table) {
@@ -417,7 +417,7 @@ public final class AppTest {
                 messages.add(o.message());
                 check("登録エラー " + t[0] + " " + t[1] + " → " + t[2] + "、再送なし", o.status == t[2] && s.requests.size() == n + 1 && !o.message().contains(CODE));
             }
-            check("エラーごとに文が違う", messages.size() == 5);
+            check("エラーごとに文が違う", messages.size() == 6);
             check("失敗しても以前の登録のまま", store.load().deviceId.equals(d1));
 
             for (int mode = 0; mode < 3; mode++) {

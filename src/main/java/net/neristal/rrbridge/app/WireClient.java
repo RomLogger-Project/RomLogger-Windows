@@ -80,6 +80,8 @@ public final class WireClient {
         c.setReadTimeout(timeoutMs);
         c.setUseCaches(false);
         c.setRequestMethod(method);
+        // Java 標準の名乗り（Java/1.8…）は、Server の手前の Cloudflare に拒否される（403、error code 1010）
+        c.setRequestProperty("User-Agent", "RomLogger-Windows/" + AppPaths.VERSION);
         c.setRequestProperty("Accept", "application/json");
         if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
         try {

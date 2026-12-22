@@ -87,6 +87,7 @@ python -m product_v1.credentials revoke --device-id <device_id>
 | 待機中 | RomRaiderで接続すると記録が始まる |
 | RomRaiderの準備中です | 起動直後は正常。続くときは、この版のRomRaiderに対応していない可能性がある。`logs\agent.log` を管理者へ |
 | 計測値を待っています | ECUが応答していないか、RomRaiderで項目を選んでいない |
+| Serverの手前で接続を拒否されました（403） | Server URL を確認する。正しければ、管理者が Server の手前（Cloudflareなど）の拒否の記録を調べる。アプリの User-Agent は `RomLogger-Windows/<版>` |
 | 計測中は登録し直せません | 別の車両のデータが混ざるのを防ぐため。RomRaiderを閉じてから登録する |
 | 登録した車両と違うECUの記録なので送っていません | 登録時と別の車両で計測した記録。PCに残る。その車両のコードで登録してから計測する |
 | 計測中に別の車両で登録されたため記録していません | RomRaiderの計測を止めて、始め直す |

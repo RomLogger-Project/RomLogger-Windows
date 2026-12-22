@@ -27,6 +27,7 @@ final class Enrollment {
         TLS("Serverの証明書を検証できません。URLを確認してください（コードは未使用です）"),
         HTTPS_REQUIRED("ServerがHTTPS接続を確認できませんでした。URLを確認するか、管理者に連絡してください"),
         UNAVAILABLE("Serverでペアリング登録が使えません。URLを確認するか、管理者に連絡してください"),
+        REFUSED("Serverの手前で接続を拒否されました（403）。URLを確認し、正しければ管理者に連絡してください（コードは未使用です）"),
         WRONG_SERVER("URL の先が RomLogger Server ではないようです。URLを確認してください"),
         UNKNOWN_FINAL("登録結果を確認できませんでした。管理者に新しいコードを発行してもらってください（前回分の端末の失効も依頼してください）"),
         SAVE_FAILED("登録情報を保存できませんでした。以前の登録はそのままです。空き容量などを確認し、管理者に新しいコードを発行してもらってください");
@@ -110,7 +111,7 @@ final class Enrollment {
                 blockedUntil = System.currentTimeMillis() + wait * 1000;
                 return new Outcome(Status.RATE_LIMITED, wait, null);
             }
-            case 403: return fail(error.equals("HTTPS_REQUIRED") ? Status.HTTPS_REQUIRED : Status.WRONG_SERVER);
+            case 403: return fail(error.equals("HTTPS_REQUIRED") ? Status.HTTPS_REQUIRED : Status.REFUSED);
             case 404: case 405: return fail(Status.UNAVAILABLE);
             case 503: return error.equals("ENROLLMENT_UNAVAILABLE") ? fail(Status.UNAVAILABLE) : null;
             default: return r.status >= 300 && r.status < 500 && r.status != 408 ? fail(Status.WRONG_SERVER) : null;

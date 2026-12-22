@@ -48,6 +48,8 @@ final class FakeServer implements AutoCloseable {
             String path = x.getRequestURI().getPath(), text = read(x.getRequestBody());
             requests.add(x.getRequestMethod() + " " + path);
             bodies.add(text);
+            String ua = String.valueOf(x.getRequestHeaders().getFirst("User-Agent"));
+            if (!ua.equals("RomLogger-Windows/" + AppPaths.VERSION)) { x.sendResponseHeaders(403, -1); x.close(); return; } // 本番の手前の Cloudflare は Java 標準の名乗りを拒否する
             auth.add(String.valueOf(x.getRequestHeaders().getFirst("Authorization")));
             Map<String, Object> body = text.isEmpty() ? null : Json.parseObject(text);
             Fault f = fault;

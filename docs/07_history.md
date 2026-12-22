@@ -439,3 +439,9 @@ Actual child parent replacement caused the prior stager to write a competing emp
 - 独立レビューで分かったこと: チェックサムの合わない応答は、ログに `Bad Data response` を残すだけで直前の値として再配信される。最初の実装はこれを新しい測定として記録していた。合成ECUに壊れた応答を追加して再現し、記録しないようにした。
 - Windows CI の最初の失敗は、試験の手順が Git Bash に無い `unzip` を使っていたため。32bit Java 8 での記録・アプリ・遠隔計画・RomRaider結合の試験は、この時点で成功していた。
 - PR #109 は差分を読み、製品の経路に関係しないため取り込まなかった。
+
+### 2026-12-22 X270での受入（段階1〜3の途中まで）
+
+- 導入と起動は期待どおり。登録は、アプリの通信が Java 標準の User-Agent だったため、本番 Server の手前の Cloudflare に 403（error code 1010）で拒否された。X270 の実機で確認。
+- 合成環境には Cloudflare が無く、W1 の試験では見つからなかった。アプリに固有の User-Agent を付け、試験用の偽Serverも、それ以外の名乗りを 403 にした。
+- Server側の以前の記録には「`Java` は通る」とあるが、現在は Java 8 の標準の名乗りが拒否される。

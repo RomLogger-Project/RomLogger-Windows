@@ -154,7 +154,13 @@ final class MainWindow {
                 + "今の登録の未送信 " + view.totals.unsent + " 件は、新しい登録では送信されず、このPCに残ります。")) return;
         String u = url.getText(), c = code.getText();
         code.setText("");
-        work(pair, "登録しています…", () -> service.pair(u, c));
+        work(pair, "登録しています…", () -> {
+            String result = service.pair(u, c);
+            // 下の小さな文だけでは失敗に気づけないので、結果は必ずダイアログでも知らせる
+            boolean ok = result.startsWith(Enrollment.Status.OK.text);
+            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(frame, ok ? result : "登録できませんでした。\n" + result, TITLE, ok ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE));
+            return result;
+        });
     }
 
     private void browse() {
