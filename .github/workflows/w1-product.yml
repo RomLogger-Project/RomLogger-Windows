@@ -1,0 +1,179 @@
+name: W1 product (Windows package, 32-bit Java 8, real Server E2E)
+on:
+  pull_request:
+  push:
+    branches: ['sprint/w1-**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: w1-product-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+env:
+  # Test-only sources, pinned. Change them only to reviewed commits.
+  ROMRAIDER_SHA: 88d9fbd405d7bbece915e2f5860d10aa644c3850   # tag 1.1.0-NOV26-2025
+  SERVER_SHA: 98c9f87f527c0ca5aede7caae4c3dcfad3a493c8
+jobs:
+  linux:
+    name: Tests, RomRaider integration and real Server E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      DATABASE_URL: postgresql://romlogger:ci_disposable_w1e2e@127.0.0.1:5432/ci_w1e2e
+    services:
+      postgres:
+        image: postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
+        env:
+          POSTGRES_USER: romlogger
+          POSTGRES_DB: ci_w1e2e
+          POSTGRES_PASSWORD: ci_disposable_w1e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U romlogger -d ci_w1e2e"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Check out RomRaider (test only, never redistributed)
+        uses: actions/checkout@v4
+        with:
+          repository: RomRaider/RomRaider
+          ref: ${{ env.ROMRAIDER_SHA }}
+          path: .w1/romraider
+          persist-credentials: false
+      - name: Check out the public Server at the pinned commit
+        uses: actions/checkout@v4
+        with:
+          repository: zawa356/RomRaiderServer
+          ref: ${{ env.SERVER_SHA }}
+          path: .w1/server
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the pinned commits, install dependencies
+        run: |
+          test "$(git -C .w1/romraider rev-parse HEAD)" = "$ROMRAIDER_SHA"
+          test "$(git -C .w1/server rev-parse HEAD)" = "$SERVER_SHA"
+          python -m pip install -q -r .w1/server/requirements.txt
+          sudo apt-get update -q && sudo apt-get install -yq xvfb
+          echo "ROMRAIDER_SRC=$PWD/.w1/romraider" >> "$GITHUB_ENV"
+      - name: Build the package (fails on anything outside the allowlist or newer than Java 8 bytecode)
+        run: bash scripts/product/package.sh
+      - name: Existing self test
+        run: bash test.sh
+      - name: Recorder, app and remote plan tests
+        run: |
+          bash scripts/product/test-recorder.sh
+          bash scripts/product/test-app.sh
+          bash scripts/product/test-remote.sh
+      - name: RomRaider integration with the synthetic ECU (Xvfb)
+        run: |
+          bash scripts/product/build-romraider.sh "$ROMRAIDER_SRC" "$RUNNER_TEMP/rr64" 64
+          bash scripts/product/test-romraider-integration.sh "$RUNNER_TEMP/rr64"
+      - name: Real Server E2E
+        env:
+          ROMLOGGER_SERVER_PATH: .w1/server
+          W1_PYTHON: python
+          W1_RESULT: ${{ runner.temp }}/w1-e2e.json
+        run: bash scripts/product/test-e2e.sh
+      - name: Summary
+        if: always()
+        run: |
+          [ ! -f "$RUNNER_TEMP/w1-e2e.json" ] || { echo '### Real Server E2E (synthetic)'; echo '```json'; cat "$RUNNER_TEMP/w1-e2e.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w1-e2e-result
+          path: ${{ runner.temp }}/w1-e2e.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  windows:
+    name: Package on Windows with 32-bit Java 8
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Check out RomRaider (test only, never redistributed)
+        uses: actions/checkout@v4
+        with:
+          repository: RomRaider/RomRaider
+          ref: ${{ env.ROMRAIDER_SHA }}
+          path: .w1/romraider
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      # The JRE has no javac/jar, so those still come from JDK 17 while "java" is the 32-bit Java 8.
+      - name: 32-bit Java 8 runtime (same family as the one bundled with RomRaider)
+        id: jre
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '8'
+          java-package: jre
+          architecture: x86
+      - name: Prove the runtime is 32-bit Java 8
+        env:
+          JRE: ${{ steps.jre.outputs.path }}
+        run: |
+          test "$(git -C .w1/romraider rev-parse HEAD)" = "$ROMRAIDER_SHA"
+          JAVA="$(cygpath -m "$JRE")/bin/java.exe"
+          "$JAVA" -XshowSettings:properties -version 2>&1 | tr -d '\r' | tee "$RUNNER_TEMP/java.txt" | grep -E 'sun.arch.data.model|java.version |java.vendor |os.arch|java.runtime.version'
+          grep -q 'sun.arch.data.model = 32$' "$RUNNER_TEMP/java.txt"
+          grep -q 'java.version = 1\.8\.' "$RUNNER_TEMP/java.txt"
+          javac -version 2>&1 | grep '^javac 17'
+          { echo '### Runtime used by every Windows test'; echo '```'; grep -E 'sun.arch.data.model|java.version |java.vendor |java.runtime.version' "$RUNNER_TEMP/java.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "JAVA=$JAVA"; echo "ROMRAIDER_SRC=$PWD/.w1/romraider"; } >> "$GITHUB_ENV"
+      - name: Build the package
+        run: bash scripts/product/package.sh
+      - name: Recorder, app and remote plan tests on 32-bit Java 8 (SQLite, DPAPI)
+        run: |
+          # The tests rebuild build/product; keep the package outside.
+          mkdir -p "$RUNNER_TEMP/package" && cp build/product/romlogger-windows-w1-*.zip* "$RUNNER_TEMP/package/"
+          bash scripts/product/test-recorder.sh
+          bash scripts/product/test-app.sh
+          bash scripts/product/test-remote.sh
+      - name: 32-bit RomRaider with the synthetic ECU
+        run: |
+          W="$(cygpath -u "$RUNNER_TEMP")"
+          bash scripts/product/build-romraider.sh "$ROMRAIDER_SRC" "$W/rr32" 32
+          bash scripts/product/test-romraider-integration.sh "$W/rr32"
+      - name: Unpack the ZIP under a Japanese path and start it with RomLogger.cmd
+        env:
+          JRE: ${{ steps.jre.outputs.path }}
+        run: |
+          W="$(cygpath -u "$RUNNER_TEMP")"
+          bash scripts/product/build-fake-ecu.sh "$W/rr32" "$W/fake"
+          unzip -q -o "$W"/package/*.zip 'RomLogger/*.jar' -d "$W/probe-src"
+          mkdir -p "$W/probe"
+          javac --release 8 -Xlint:-options -encoding UTF-8 -cp "$(cygpath -m "$W/probe-src/RomLogger/romlogger-app.jar")" -d "$(cygpath -m "$W/probe")" tests/w1/LaunchProbe.java
+          pwsh -NoProfile -File tests/w1/windows_package.ps1 -Zip "$(cygpath -w "$W"/package/*.zip)" -RomRaider "$(cygpath -w "$W/rr32")" \
+            -Jre "$(cygpath -w "$JRE")" -FakeHome "$(cygpath -m "$W/fake/home")" -ProbeClasses "$(cygpath -w "$W/probe")"
+      - name: Upload the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: romlogger-windows-w1
+          path: |
+            ${{ runner.temp }}/package/romlogger-windows-w1-*.zip
+            ${{ runner.temp }}/package/romlogger-windows-w1-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
