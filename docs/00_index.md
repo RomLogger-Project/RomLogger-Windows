@@ -1,6 +1,6 @@
 # docs/ 索引
 
-**2026-12-22 現在地（最優先）:** Windows 製品化 Sprint W1。[台帳](progress/W1.md)／[指示書](instructions/2026-12-22_W1_windows_product.md)／[構成と内部契約](design/w1_product_architecture.md)／[導入と操作](ops/w1_windows_setup.md)／[W2 X270受入手順（段階1・2のみ実施）](ops/w2_x270_acceptance.md)。以下の dated entry は履歴。
+**2026-12-22 現在地（最優先）:** Windows 製品化 Sprint W1。[台帳](progress/W1.md)／[指示書](instructions/2026-12-22_W1_windows_product.md)／[構成と内部契約](design/w1_product_architecture.md)／[導入と操作](ops/w1_windows_setup.md)／[W2 X270受入手順（段階1〜3を実施）](ops/w2_x270_acceptance.md)。以下の dated entry は履歴。
 
 **2026-10-26 現在地（最優先）:** Phase X-C 統合済み（Agent `main` `bcc8156`、Server `3f16a70`）。Phase X-D：文書トラック Draft PR #107 → [worklog](handoff/phase_xd_worklog.md)／[evidence](handoff/phase_xd_evidence.md)／[owner 判断記録](decisions/phase_xd_owner_decisions.md)／[ChatGPT 設計案と査読](design/phase_xd_dependency_readiness.md)；実装 Draft PR #108 → RLDR1 設計 `design/phase_xd1_required_dependency_readiness.md`・契約 `interfaces/dependency_readiness_v1.md`（#108 のブランチ上）。下の 2026-10-25 行は履歴。
 

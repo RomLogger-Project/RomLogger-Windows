@@ -445,3 +445,4 @@ Actual child parent replacement caused the prior stager to write a competing emp
 - 導入と起動は期待どおり。登録は、アプリの通信が Java 標準の User-Agent だったため、本番 Server の手前の Cloudflare に 403（error code 1010）で拒否された。X270 の実機で確認。
 - 合成環境には Cloudflare が無く、W1 の試験では見つからなかった。アプリに固有の User-Agent を付け、試験用の偽Serverも、それ以外の名乗りを 403 にした。
 - Server側の以前の記録には「`Java` は通る」とあるが、現在は Java 8 の標準の名乗りが拒否される。
+- 修正版 `d349303` で登録に成功し、合成データ102件（観測100、イベント2）が欠落・重複なく `synthetic` として本番Serverに入ったことを、Server側でも照合した。
