@@ -555,6 +555,9 @@ public final class AppTest {
             }; };
             AppService a = new AppService(p, new SecretStore(), f);
             a.start();
+            check("未登録でRomRaiderが応答しなければ、起動していない表示", !a.view().agent.running || a.view().agent.status == null);
+            agent.fault = (x, path, body, h) -> { FakeServer.send(h, 200, "{\"logging\":false,\"recording\":{\"state\":\"blocked\",\"reason\":\"no_binding\"}}"); return 0; };
+            check("未登録でも、起動したRomRaiderを画面に出す", until(() -> Labels.recording(a.view().agent).equals("未登録のため記録していません"), 10000));
             check("未登録なら計測中でも登録できる", a.pair(s.url(), CODE).startsWith("登録しました"));
             Binding b = a.view().binding;
             agent.fault = (x, path, body, h) -> {

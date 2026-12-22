@@ -1,7 +1,7 @@
 # Windows版 RomLogger の導入と日常操作
 
 対象: 配布ZIP `romlogger-windows-w1-<sha>.zip` を使う人と、そのServerの管理者。
-利用者向けの短い説明はZIP内の `README.txt`（元は `packaging/README-user.txt`）です。実機での受入は [w2_x270_acceptance.md](w2_x270_acceptance.md)（未実施）。
+利用者向けの短い説明はZIP内の `README.txt`（元は `packaging/README-user.txt`）です。実機での受入は [w2_x270_acceptance.md](w2_x270_acceptance.md)（一部実施）。
 
 ## 1. ZIPの入手と確認
 

@@ -32,6 +32,10 @@ final class AppService implements AutoCloseable {
     private final RemoteRunner.Factory remoteFactory;
     private volatile Session session;
     private volatile String startError;
+    /** 登録前の表示用。登録後は Session が取得する */
+    private volatile AgentView unpairedAgent = AgentView.NONE;
+    private volatile boolean closed;
+    private Thread watcher;
 
     AppService(AppPaths paths, SecretStore secrets, RemoteRunner.Factory remoteFactory) throws IOException {
         this.paths = paths;
@@ -46,7 +50,21 @@ final class AppService implements AutoCloseable {
         this.remoteFactory = remoteFactory;
     }
 
+    private void watchAgent() {
+        while (!closed) {
+            try {
+                unpairedAgent = session == null ? AgentView.fetch(AgentView.client(config)) : AgentView.NONE;
+            } catch (Exception e) { unpairedAgent = AgentView.NONE; }
+            try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+        }
+    }
+
     synchronized void start() {
+        if (watcher == null) {
+            watcher = new Thread(this::watchAgent, "romlogger-agent-view");
+            watcher.setDaemon(true);
+            watcher.start();
+        }
         try {
             startError = null;
             Binding b = bindings.load();
@@ -90,12 +108,15 @@ final class AppService implements AutoCloseable {
     View view() {
         Session s = session;
         View v = s == null ? new View() : s.view();
+        if (s == null) v.agent = unpairedAgent;
         v.remoteEnabled = config.remoteEnabled();
         if (startError != null) v.errors.add(startError);
         return v;
     }
 
     @Override public synchronized void close() {
+        closed = true;
+        if (watcher != null) watcher.interrupt();
         if (session != null) session.close();
         session = null;
     }
