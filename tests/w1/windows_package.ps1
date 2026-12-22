@@ -64,7 +64,9 @@ try {
   Pass 'console start' 'status and selftest (DPAPI round trip, SQLite) in the default RomRaider folder, non-ASCII path'
 
   # 保存済みの場所（Java properties の書式）を優先する
-  $moved = "$root\RomRaider (moved)"
+  # Java 8 自身は、Windows の言語（ANSI）で表せない場所からは起動できない（rt.jar を開けない）。CIは英語版で日本語を表せないため é で確かめる
+  $moved = "C:\RomRaider é (moved)"
+  Check (-not (Test-Path -LiteralPath $moved)) "$moved already exists"
   Move-Item $installed $moved
   $config = "$env:LOCALAPPDATA\RomLogger\config.properties"
   New-Item -ItemType Directory (Split-Path $config) -Force | Out-Null
@@ -72,7 +74,7 @@ try {
   [IO.File]::WriteAllText($config, "romraider.dir=$escaped`r`nagent.port=18775`r`n")
   $r = Cmd status
   Check ($r.Code -eq 0) "saved RomRaider folder was not used: $($r.Text)"
-  Pass 'saved folder' 'romraider.dir with spaces, parentheses and Japanese'
+  Pass 'saved folder' 'romraider.dir with spaces, parentheses and a non-ASCII letter'
   Move-Item $moved $installed
   [IO.File]::WriteAllText($config, "agent.port=18775`r`n")
 
