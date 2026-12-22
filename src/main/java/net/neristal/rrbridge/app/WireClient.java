@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpRetryException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -96,6 +97,9 @@ public final class WireClient {
             Map<String, Object> body;
             try { body = Json.parseObject(text); } catch (IllegalArgumentException notJson) { body = Collections.<String, Object>emptyMap(); }
             return new Result(status, body, retryAfter(c.getHeaderField("Retry-After")));
+        } catch (HttpRetryException e) {
+            // 固定長送信中の401/407はJDKが応答でなくこの例外にする。通信断と混同しない
+            return new Result(e.responseCode(), Collections.<String, Object>emptyMap(), -1);
         } finally {
             c.disconnect();
         }

@@ -1,0 +1,107 @@
+package net.neristal.rrbridge.app;
+
+import net.neristal.rrbridge.common.Json;
+
+import java.io.IOException;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** outbox → 製品Server。確定は ACK の全項目一致のときだけ（設計書§6）。 */
+final class Delivery {
+    static final int MAX_RECORDS = 128, MAX_BYTES = 256 * 1024 - 1024; // 残りは封筒分
+    private static final long IDLE_MS = 1000;
+
+    private final Binding binding;
+    private final Outbox box;
+    private final WireClient server;
+    private final ServerLink link;
+    private int failures, turn;
+
+    Delivery(Binding binding, Outbox box, WireClient server, ServerLink link) {
+        this.binding = binding;
+        this.box = box;
+        this.server = server;
+        this.link = link;
+    }
+
+    /** 1区切り送る。次に呼ぶまでのミリ秒を返す。停止中（401/403）は何も送らない。 */
+    long step() throws Exception {
+        if (link.halted()) return 5000;
+        try {
+            boolean did = work();
+            failures = 0;
+            return did ? 0 : IDLE_MS;
+        } catch (ServerLink.Retry r) {
+            return ServerLink.backoffMs(++failures, r.retryAfterSec);
+        }
+    }
+
+    private boolean work() throws Exception {
+        Map<String, String> p = box.nextProfile();
+        if (p != null) { profile(p.get("profile_id"), p.get("body")); return true; }
+        Outbox.Batch b = box.nextBatch(++turn % 4 == 0, MAX_RECORDS, MAX_BYTES);
+        if (b == null) return false;
+        send(b.runId, b.records);
+        return true;
+    }
+
+    private void profile(String id, String body) throws Exception {
+        WireClient.Result r;
+        try { r = server.put("/api/agent/v1/profile-revisions/" + id, body); } catch (IOException e) { throw link.failure(e); }
+        String status = Json.str(r.body, "status");
+        if ((r.status == 200 || r.status == 201) && id.equals(Json.str(r.body, "profile_revision_id"))
+                && ("registered".equals(status) || "already_registered".equals(status))) {
+            box.profileState(id, Outbox.REGISTERED);
+            link.ok("delivery");
+        } else if (rejected(r)) box.quarantineProfile(id, r.errorCode());
+        else throw link.failure("delivery", r);
+    }
+
+    /** 製品Serverのエラー形式を持つ 409/422 だけを恒久的な拒否とみなす（中継機器の応答では隔離しない） */
+    private static boolean rejected(WireClient.Result r) { return (r.status == 409 || r.status == 422) && !r.errorCode().isEmpty(); }
+
+    private void send(String run, List<Outbox.Rec> list) throws Exception {
+        WireClient.Result r = post(run, list);
+        // 同時処理の競合は一時的なことがあるので、そのまま1回だけ送り直す
+        if (r.status == 409 && r.errorCode().equals("DATABASE_CONSTRAINT_CONFLICT")) r = post(run, list);
+        if (r.status == 200) return;
+        if (r.status == 422 && r.errorCode().equals("UNKNOWN_PROFILE_REVISION")) {
+            // Server側に定義が無い（復元など）。観測は悪くないので定義を登録し直す
+            Set<String> ids = new LinkedHashSet<String>();
+            for (Outbox.Rec x : list) if (x.profileId != null) ids.add(x.profileId);
+            for (String id : ids) box.profileState(id, Outbox.PENDING);
+            throw link.failure("delivery", r);
+        }
+        if (list.size() > 1 && (rejected(r) || r.status == 413)) {
+            int half = list.size() / 2;
+            send(run, list.subList(0, half));
+            send(run, list.subList(half, list.size()));
+        } else if (rejected(r) || r.status == 413 && !r.errorCode().isEmpty()) {
+            box.quarantine(run, list.get(0), r.errorCode());
+            link.ok("delivery"); // 応答は得られている
+        }
+        else throw link.failure("delivery", r);
+    }
+
+    /** 200 を返すのは ACK が一致して確定済みのときだけ */
+    private WireClient.Result post(String run, List<Outbox.Rec> list) throws Exception {
+        String batch = UUID.randomUUID().toString();
+        StringBuilder b = new StringBuilder("{\"protocol_version\":1,\"batch_id\":\"").append(batch).append("\",\"device_id\":\"").append(binding.deviceId)
+                .append("\",\"vehicle_id\":\"").append(binding.vehicleId).append("\",\"run_id\":\"").append(run).append("\",\"records\":[");
+        for (int i = 0; i < list.size(); i++) b.append(i == 0 ? "" : ",").append(list.get(i).body); // 原本の文字列をそのまま送る
+        WireClient.Result r;
+        try { r = server.post("/api/agent/v1/telemetry/batches", b.append("]}").toString()); } catch (IOException e) { throw link.failure(e); }
+        if (r.status != 200) return r;
+        Long count = Json.integer(r.body, "record_count"), inserted = Json.integer(r.body, "inserted_count"), dup = Json.integer(r.body, "duplicate_count");
+        if (!"committed".equals(Json.str(r.body, "status")) || !batch.equals(Json.str(r.body, "batch_id"))
+                || count == null || count != list.size() || inserted == null || dup == null || inserted < 0 || dup < 0 || inserted + dup != count) {
+            throw link.failure("delivery", "Serverの受領応答が送信内容と一致しません（未送信のまま保持）");
+        }
+        box.ack(run, list);
+        link.ok("delivery");
+        return r;
+    }
+}
