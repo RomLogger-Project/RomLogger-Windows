@@ -428,3 +428,14 @@ Remote+NTFS simulation passed the old path-only gate (RED). Added read-only Win3
 
 Actual child parent replacement caused the prior stager to write a competing empty internal RLI2 before later refusal. Native parent/work identity revalidation now refuses before that write; development10 checks PASS for directory replacement and actual Windows junction insertion, preserving competitor bytes, moved own evidence and original/ACK bytes. Exact tested source heads and final matrix follow in Phase VI evidence; no global race or power-loss claim.
 
+
+## 2026-12-22 Windows 製品化 Sprint W1
+
+- 既存の旧TSV経路と旧 production レーンを調べ、どちらも使わず、RomRaider 内は追記専用の原本、外は別プロセスのアプリという新しい経路を作った（D-084）。
+- 本物の RomRaider 1.1.0 に合成ECUをつないだ試験で分かったこと（コードと合成試験で確認。実車では未確認）:
+  - 高速ポーリング中に項目を変えると、直後の周期に前の項目の応答が新しい項目へ割り当てられる。要求を出し直させ、さらに2件捨てる必要があった。
+  - 外した項目をすぐ選び直すと、RomRaider は「追加→削除」の順で処理するため、選択済みなのに要求されなくなる。
+  - 変換結果が NaN/Inf のとき、RomRaider は 0.0 を返す。
+- 独立レビューで分かったこと: チェックサムの合わない応答は、ログに `Bad Data response` を残すだけで直前の値として再配信される。最初の実装はこれを新しい測定として記録していた。合成ECUに壊れた応答を追加して再現し、記録しないようにした。
+- Windows CI の最初の失敗は、試験の手順が Git Bash に無い `unzip` を使っていたため。32bit Java 8 での記録・アプリ・遠隔計画・RomRaider結合の試験は、この時点で成功していた。
+- PR #109 は差分を読み、製品の経路に関係しないため取り込まなかった。

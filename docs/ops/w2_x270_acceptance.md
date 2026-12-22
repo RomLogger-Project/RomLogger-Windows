@@ -22,7 +22,7 @@
 - [ ] X270 への導入
 - [ ] 停車中の実ECU読取
 - [ ] 接続先の Server（まず隔離したServer。本番は別に許可）
-- [ ] 段階6だけ: 遠隔の計測変更。**本番Serverの端末を `simulated` にしてはいけません。** 現行Serverは計画を「模擬端末」にだけ配る仕様です。実機へ配る方法（隔離Serverで行う、またはServer側の正式対応）を先に決めます
+- [ ] 段階6だけ: 遠隔の計測変更。Server の[停車受入手順](https://github.com/zawa356/RomRaiderServer/blob/main/docs/ops/m3_field_acceptance_remote_plan.md)に従い、許可した端末1台だけに、受入の間だけ計画の配送を有効にする（画面やCLIでは「simulated」と表示されるが、Server側の手順書では「計画配送を許可した端末」という意味）
 
 使うZIPの名前、SHA256、`BUILD-INFO.txt` のコミットを控えます。
 
@@ -54,14 +54,15 @@ Get-FileHash "C:\Program Files (x86)\RomRaider\RomRaider.jar" | Tee-Object "$to\
 ## 3. 合成データで確認（車両なし）
 
 1. 試験用の車両を Server に作り、ペアリングコードを発行します。**実車の車両には登録しません。**
-2. アプリで登録し、自己試験（合成データ）を実行します。
+2. アプリで登録し、画面から RomRaider を起動します（計測は始めません）。
+3. 展開したフォルダーで `RomLogger.cmd testdata` を実行します（合成の計測100件）。
 
 - 期待する結果: 未送信が0になり、Web Consoleに `synthetic` の記録が同じ件数で出る。
 - 中止: 件数が合わない、または `ecu` と表示される。
 
 ## 4. 停車中の実ECU読取
 
-1. 実車の車両で発行したコードで登録し直します。
+1. RomRaider を閉じ、実車の車両で発行したコードで登録し直します（計測中は登録し直せません）。
 2. OpenPortを挿し、イグニッションON（エンジン停止）、RomRaider で8項目程度を選び、接続して5分記録します。
 3. 問題がなければアイドリングで5分記録します。
 
@@ -79,7 +80,7 @@ Get-FileHash "C:\Program Files (x86)\RomRaider\RomRaider.jar" | Tee-Object "$to\
 
 ## 6. 遠隔の計測変更
 
-段階0で配送方法が決まり、許可がある場合だけ行います。停車・アイドリングのままです。
+段階0の許可がある場合だけ行います。停車・アイドリングのままです。
 
 1. アプリで遠隔変更を有効にします（既定は無効）。
 2. 今の計測と1〜2項目だけ違う計画を1件作り、承認して発行します。
@@ -88,7 +89,7 @@ Get-FileHash "C:\Program Files (x86)\RomRaider\RomRaider.jar" | Tee-Object "$to\
 - 期待する結果: 発行から10秒以内に新しい項目の観測が入る。同じ run のまま segment が変わる。Serverの表示が application=`verified`、quality=`observed`。
 - 中止: 項目が戻らない、記録が止まる、結果が `unknown`。`unknown` のときは再発行せず、実際の選択項目を画面で確かめます。
 
-終わったら遠隔変更を無効に戻します。
+終わったら、アプリの遠隔変更を無効に戻し、Server側も手順書どおり配送の設定と端末の許可を元に戻します。
 
 ## 7. 元に戻す
 

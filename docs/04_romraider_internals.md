@@ -113,3 +113,6 @@ ChatGPT時代（2026-10-10以前）には公開GitHub `RomRaider/RomRaider` の 
 - **同じ項目を外してすぐ戻すと要求されなくなる。** `updateQueryList()` が「追加→削除」の順で処理するため。ECU無応答中の切替と復帰、ECU初期化時の再読込で起き、画面では選択済みに見える。登録通知の時点で古い方の予約を消して防ぐ。
 - 「外部センサーのみ」設定では ECU 項目に前回の値が残ったまま配信されるので、その間は記録しない。
 - `com.romraider.Version` の初期化は画像を読む（AWTを起動する）。premain で触らない。
+
+- 壊れた応答の再配信: `J2534ConnectionISO9141.send`、`J2534ConnectionISO14230.send`、`SerialConnectionManager.send` は、高速ポーリング中（STATE_1）にヘッダー・長さ・チェックサムが合わないと、ERROR で `... Bad Data response: ...` を記録し、直前の応答を写して続ける。`QueryManagerImpl` はそれを新しい時刻の Response にする。製品モードは `LinkMonitor` がこの文言を見つけた周期の1件を捨てる。1.1.0 と 1.2.0-DEC09-2026 のソースで同じ文言を確認。
+- 定義ファイルは読込時（起動、ECU IDの変化、利用者の選び直し）にしか読まれない。読み直すと項目オブジェクトが作り直される。

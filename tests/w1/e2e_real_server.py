@@ -419,6 +419,10 @@ def run_flow(f):
 
     rr.ask("/logging", on="false")
     time.sleep(2)
+    made = subprocess.run(app.cmd + ["testdata"], capture_output=True, encoding="utf-8", timeout=60)
+    assert made.returncode == 0, made.stderr
+    run = re.search(r"run ([0-9a-f-]{36})", made.stdout).group(1)
+    wait("test data", 60, lambda: sum(r["run"] == run for r in Journal(data, device2).rows()) >= 102)
     n, obs = f.verify_all_delivered(device2)
     res.ok("final reconciliation", f"{n} records of the new device, {obs} observations")
 

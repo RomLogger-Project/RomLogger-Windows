@@ -1,6 +1,7 @@
 package net.neristal.rrbridge.app;
 
 import net.neristal.rrbridge.app.remote.RemotePlanClient;
+import net.neristal.rrbridge.common.Json;
 
 import java.awt.GraphicsEnvironment;
 import java.io.BufferedReader;
@@ -71,6 +72,7 @@ public final class Main {
         switch (command) {
             case "status": return status(paths);
             case "selftest": return selfTest(paths);
+            case "testdata": return testData(paths);
             case "": case "run": case "pair": case "requeue": break;
             default: return usage();
         }
@@ -93,7 +95,7 @@ public final class Main {
     }
 
     private static int usage() {
-        System.err.println("使い方: java -jar romlogger-app.jar [pair|status|run|selftest|requeue]\n  pair は標準入力の1行目に Server URL、2行目にペアリングコードを読みます\n  requeue は隔離した記録を未送信へ戻します（Server側の不具合が直った後に使います）");
+        System.err.println("使い方: java -jar romlogger-app.jar [pair|status|run|selftest|testdata|requeue]\n  pair は標準入力の1行目に Server URL、2行目にペアリングコードを読みます\n  testdata は合成の計測を100件作り、今の登録先へ送ります（試験用の車両で使います）\n  requeue は隔離した記録を未送信へ戻します（Server側の不具合が直った後に使います）");
         return 2;
     }
 
@@ -107,6 +109,17 @@ public final class Main {
         Enrollment.Outcome o = new Enrollment(new BindingStore(paths, new SecretStore()), 20000).enroll(url, code);
         (o.ok() ? OUT : System.err).println(o.message());
         return o.ok() ? 0 : 1;
+    }
+
+    /** 車両なしで記録から送信までを確かめる。記録には synthetic と付く。RomRaider が起動していて、計測していないときだけ */
+    private static int testData(AppPaths paths) throws Exception {
+        if (!paths.token.isFile()) { System.err.println("先に RomLogger の画面から RomRaider を起動してください"); return 1; }
+        WireClient.Result r;
+        try { r = AgentView.client(new AppConfig(paths)).post("/v1/selftest", "{\"count\":100,\"hz\":10}"); }
+        catch (IOException e) { System.err.println("先に RomLogger の画面から RomRaider を起動してください"); return 1; }
+        if (r.status == 202) { OUT.println("合成の計測を作っています（約10秒、100件、run " + Json.str(r.body, "run_id") + "）"); return 0; }
+        System.err.println("no_binding".equals(Json.str(r.body, "reason")) ? "未登録です" : r.status == 409 ? "計測中は使えません。RomRaiderの計測を止めてください" : "作れませんでした（" + r.status + "）");
+        return 1;
     }
 
     private static int requeue(AppPaths paths) throws Exception {

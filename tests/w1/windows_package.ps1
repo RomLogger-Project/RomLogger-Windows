@@ -106,6 +106,8 @@ try {
     try { $s = Invoke-RestMethod 'http://127.0.0.1:18775/v1/status' -Headers @{ Authorization = "Bearer $token" } -TimeoutSec 5; if ($s.ready) { $s } } catch { $null }
   }
   Check ($status.source_kind -eq 'synthetic') 'the test run is not marked synthetic'
+  $r = Cmd testdata
+  Check ($r.Code -eq 1) "testdata must refuse without a registration: $($r.Text)"
   Pass 'RomRaider with the agent' "agent $($status.agent_version) loaded from the non-ASCII folder on Java 8 x86"
 }
 finally {
