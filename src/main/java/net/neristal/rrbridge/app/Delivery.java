@@ -4,16 +4,18 @@ import net.neristal.rrbridge.common.Json;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 
 /** outbox → 製品Server。確定は ACK の全項目一致のときだけ（設計書§6）。 */
 final class Delivery {
     static final int MAX_RECORDS = 128, MAX_BYTES = 256 * 1024 - 1024; // 残りは封筒分
-    private static final long IDLE_MS = 1000;
+    private static final long IDLE_MS = 1000, REFUSED_MS = 2000;
 
     private final Binding binding;
     private final Outbox box;
@@ -22,8 +24,11 @@ final class Delivery {
     private int failures, turn;
     /** 同じものを何回続けて拒否されたら隔離するか。Server側の一時的な不具合で全件を隔離しないため */
     int patience = 10;
-    private String refusedId;
-    private int refusedTimes;
+    LongSupplier clock = () -> System.nanoTime() / 1000000;
+    /** 拒否が続いている run。待っている間はほかの run を先に送る */
+    private final Map<String, Refusal> refusals = new HashMap<String, Refusal>();
+
+    private static final class Refusal { int times; long until; }
 
     Delivery(Binding binding, Outbox box, WireClient server, ServerLink link) {
         this.binding = binding;
@@ -36,49 +41,59 @@ final class Delivery {
     long step() throws Exception {
         if (link.halted()) return 5000;
         try {
-            boolean did = work();
+            long wait = work();
             failures = 0;
-            return did ? 0 : IDLE_MS;
+            return wait;
         } catch (ServerLink.Retry r) {
             return ServerLink.backoffMs(++failures, r.retryAfterSec);
         }
     }
 
-    private boolean work() throws Exception {
-        Map<String, String> p = box.nextProfile();
-        if (p != null) { profile(p.get("profile_id"), p.get("body")); return true; }
-        Outbox.Batch b = box.nextBatch(++turn % 4 == 0, MAX_RECORDS, MAX_BYTES);
-        if (b == null) return false;
+    /** 次に呼ぶまでのミリ秒。拒否された run だけを長く待たせ、ほかの run は続けて送る */
+    private long work() throws Exception {
+        Set<String> waiting = new LinkedHashSet<String>();
+        for (Map.Entry<String, Refusal> e : refusals.entrySet()) if (clock.getAsLong() < e.getValue().until) waiting.add(e.getKey());
+        Map<String, String> p = box.nextProfile(waiting);
+        if (p != null) return profile(p.get("run_id"), p.get("profile_id"), p.get("body"));
+        Outbox.Batch b = box.nextBatch(++turn % 4 == 0, MAX_RECORDS, MAX_BYTES, waiting);
+        if (b == null) return IDLE_MS;
         List<Outbox.Rec> refused = new ArrayList<Outbox.Rec>();
         List<String> reasons = new ArrayList<String>();
         send(b.runId, b.records, refused, reasons);
         // 1件も通らないときは記録ではなく Server の側を疑い、しばらくは隔離せずに待つ
-        if (!refused.isEmpty() && refused.size() == b.records.size() && !giveUp(refused.get(0).recordId))
-            throw link.failure("delivery", "Serverがすべての記録を拒否しています（" + reasons.get(0) + "）。未送信のまま送り直します");
+        if (!refused.isEmpty() && refused.size() == b.records.size() && !giveUp(b.runId)) {
+            link.failure("delivery", "Serverがすべての記録を拒否しています（" + reasons.get(0) + "）。未送信のまま送り直します");
+            return REFUSED_MS;
+        }
+        refusals.remove(b.runId);
         for (int i = 0; i < refused.size(); i++) box.quarantine(b.runId, refused.get(i), reasons.get(i));
         if (!refused.isEmpty()) link.ok("delivery"); // 応答は得られている
-        return true;
+        return 0;
     }
 
-    private boolean giveUp(String id) {
-        refusedTimes = id.equals(refusedId) ? refusedTimes + 1 : 1;
-        refusedId = id;
-        return refusedTimes >= patience;
+    private boolean giveUp(String run) {
+        Refusal r = refusals.get(run);
+        if (r == null) refusals.put(run, r = new Refusal());
+        r.until = clock.getAsLong() + ServerLink.backoffMs(++r.times, -1);
+        return r.times >= patience;
     }
 
-    private void profile(String id, String body) throws Exception {
+    private long profile(String run, String id, String body) throws Exception {
         WireClient.Result r;
         try { r = server.put("/api/agent/v1/profile-revisions/" + id, body); } catch (IOException e) { throw link.failure(e); }
         String status = Json.str(r.body, "status");
         if ((r.status == 200 || r.status == 201) && id.equals(Json.str(r.body, "profile_revision_id"))
                 && ("registered".equals(status) || "already_registered".equals(status))) {
             box.profileState(id, Outbox.REGISTERED);
+            refusals.remove(run);
             link.ok("delivery");
         } else if (rejected(r)) {
-            if (!giveUp(id)) throw link.failure("delivery", r);
+            if (!giveUp(run)) { link.failure("delivery", r); return REFUSED_MS; }
+            refusals.remove(run);
             box.quarantineProfile(id, r.errorCode());
         }
         else throw link.failure("delivery", r);
+        return 0;
     }
 
     /** 製品Serverのエラー形式を持つ 409/422 だけを恒久的な拒否とみなす（中継機器の応答では隔離しない） */

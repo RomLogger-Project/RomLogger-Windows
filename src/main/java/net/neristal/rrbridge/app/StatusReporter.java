@@ -52,7 +52,7 @@ final class StatusReporter {
                 "acquisition", Json.obj("last_observed_at", !mine ? null : Json.str(rec, "last_observed_at"),
                         "recent_hz", hz instanceof Number && ((Number) hz).doubleValue() >= 0 ? hz : null,
                         "drop_count", drops == null || drops < 0 ? 0L : drops),
-                "spool", Json.obj("unacked_records", t.unsent, "pending_bytes", t.unsentBytes + Math.max(0, t.waitingBytes)));
+                "spool", Json.obj("unacked_records", t.unsent, "pending_bytes", t.unsentBytes + Math.max(0, t.waitingBytes) + t.blockedBytes));
         if (rec != null) {
             if (mine)
                 for (String k : new String[] {"run_id", "segment_id", "profile_revision_id"}) {

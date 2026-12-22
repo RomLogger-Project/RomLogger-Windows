@@ -188,6 +188,27 @@ public final class ProductRecorderTest {
         second.r.tick();
         check(second.r.hasLease(), "released binding can be taken over");
         second.r.close();
+        // 計測中に別の車両へ変わったら、計測を始め直すまで記録しない
+        b.r.close();
+        b = box(base, "vehicle", D1, "");
+        b.settle(1, rpm);
+        b.sample(1, rpm);
+        check(b.run() != null, "recording for the first vehicle");
+        b.r.missed("processing_error");
+        bind(b.data, D2, "99999999-2222-4333-8444-555555555555", "");
+        b.r.tick();
+        b.settle(1, rpm);
+        b.sample(1, rpm);
+        check(b.run() == null && "vehicle_changed".equals(b.r.status().get("reason")), "vehicle changed while logging: nothing is recorded for the new one");
+        b.r.loggingStopped();
+        check(b.r.status().get("reason") == null, "stopping clears it");
+        Thread.sleep(5);
+        b.settle(1, rpm);
+        b.sample(1, rpm);
+        check(b.run() != null, "recording for the new vehicle after a restart");
+        run = b.run();
+        b.r.flush();
+        check(gaps(b.rows(D2, run), "processing_error") == 0, "counts of the old vehicle do not carry over");
         b.r.close();
         System.out.println("PASS " + passed + " checks");
     }

@@ -168,7 +168,9 @@ final class AppService implements AutoCloseable {
 
         private long importTick() throws Exception {
             agent = AgentView.fetch(AgentView.client(config));
-            ecu(); // 固定してから取り込む（違う車両の run を取り込まない）
+            Exception unpinned = null;
+            try { ecu(); } catch (Exception e) { unpinned = e; } // 固定してから取り込む（違う車両の run を取り込まない）
+            importer.holdEcu(unpinned != null);
             Object run = agent.recording("run_id");
             boolean more = importer.pass(agent.status != null, run instanceof String ? (String) run : null);
             totals = box.totals();
@@ -180,6 +182,7 @@ final class AppService implements AutoCloseable {
                 box.meta("last_error", AppPaths.time(System.currentTimeMillis()) + " " + last);
                 log.write(last);
             }
+            if (unpinned != null) throw unpinned;
             return more ? 10 : 1000;
         }
 

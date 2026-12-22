@@ -63,7 +63,7 @@ R  record_id  kind  segment_id|-  sequence|-  profile_revision_id|-  captured_at
 
 - `GET /v1/status`
   `{agent_version,time,ready,logging,logger_state,ecu_id,source_kind,link_error_count,selected:[{id,unit}],recording:{state:"idle|recording|blocked",reason,device_id,run_id,segment_id,profile_revision_id,last_observed_at,recent_hz,drop_count,queue,last_fsync_at,last_error},remote_apply_in_progress}`
-  logger_state は wire IF-003 の値。reason: `no_binding|ecu_mismatch|writer_locked|write_error|null`
+  logger_state は wire IF-003 の値。reason: `no_binding|vehicle_changed|ecu_mismatch|writer_locked|write_error|null`
 - `GET /v1/catalog` → `{definition_fingerprint,logger_version,ecu_id,ecu_initialized,parameters:[{id,name,unit,units:[..],type:"parameter|switch"}]}`
 - `POST /v1/apply` `{command_id,plan_revision_id,expires_at,parameters:[{id,unit}]}`
   → 202 `{result:"accepted"}`／同じ command_id は再実行せず 200 `{result:"duplicate"}`／拒否は 409 `{result:"rejected",reason}`。
@@ -113,7 +113,7 @@ public final class RemotePlanClient implements AutoCloseable {
 - Server の計画配送は `plan_delivery_mode='simulated'` の端末と有効化フラグが必要（Server の仕様。名前は「模擬」だが、[停車受入手順](https://github.com/zawa356/RomRaiderServer/blob/main/docs/ops/m3_field_acceptance_remote_plan.md)では「配送を許可した端末」の意味）。アプリ側も既定OFF。両方の有効化は W2 で所有者が行う。
 - 遠隔計画は claim から30秒（Server の lease）以内に適用を始められなければ `rejected` `lease_expired_before_apply`。承認の取消しは lease 中の要求に届かないため。30秒以内の取消しは端末では分からない。
 - 適用依頼の前にアプリが終わった計画は `rejected` `interrupted_before_apply`（何も変えていない）。依頼後に分からなくなったものは `unknown` とし、自動で再実行しない。
-- 計測中（logging）の再登録は断る。
+- 計測中（logging）の再登録は断る。アプリが状態を取得できず通してしまっても、エージェントは計測を始め直すまで別の車両へ記録しない（`vehicle_changed`）。
 - `rate_hz` は RomRaider では項目別に指定できない。受け付けるが目安として扱い、実測値を report の `result_reason` に書く。GNSS/IMU 項目を含む計画は拒否する。
 - capability は `verified_readable` を実ECUの記録がある項目だけに付ける。合成では付けない。
 - 秘密（トークン、ペアリングコード、control.token）をログ・例外・画面・引数・CI出力へ出さない。

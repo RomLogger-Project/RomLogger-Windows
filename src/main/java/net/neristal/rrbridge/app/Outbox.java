@@ -8,6 +8,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,13 +38,15 @@ final class Outbox implements AutoCloseable {
         long unsent, unsentBytes, acked, quarantined;
         /** 原本にあってまだ台帳へ取り込んでいないバイト数。-1 = まだ調べていない */
         long waitingBytes = -1;
+        /** エラーのため取り込めないバイト数 */
+        long blockedBytes;
         String lastSync;
     }
 
     interface Work<T> { T run() throws Exception; }
 
     private final Connection db;
-    volatile long waitingBytes = -1;
+    volatile long waitingBytes = -1, blockedBytes;
 
     Outbox(File file) throws Exception {
         AppPaths.mkdirs(file.getParentFile());
@@ -122,7 +126,12 @@ final class Outbox implements AutoCloseable {
 
     // ---- 送信側 ----
     /** 未登録の定義を古い順に1件。無ければ null（profile_id, body） */
-    Map<String, String> nextProfile() throws SQLException { return row("SELECT profile_id,body FROM profiles WHERE state=0 ORDER BY rowid LIMIT 1"); }
+    /** @param skip 今は送らない run */
+    Map<String, String> nextProfile(Collection<String> skip) throws SQLException {
+        return row("SELECT profile_id,run_id,body FROM profiles WHERE state=0 AND run_id NOT IN (" + marks(skip) + ") ORDER BY rowid LIMIT 1", skip.toArray());
+    }
+
+    private static String marks(Collection<String> l) { return String.join(",", Collections.nCopies(l.size(), "?")); }
 
     boolean profileRegistered(String id) throws SQLException { return number("SELECT count(*) FROM profiles WHERE profile_id=? AND state=1", id) == 1; }
 
@@ -143,8 +152,8 @@ final class Outbox implements AutoCloseable {
     }
 
     /** 1run分の次のバッチ。newest なら最新run、そうでなければ最古runから、run内は記録順。無ければ null */
-    synchronized Batch nextBatch(boolean newest, int maxRecords, int maxBytes) throws SQLException {
-        String run = text("SELECT run_id FROM journals WHERE unsent>0 ORDER BY started_at " + (newest ? "DESC" : "ASC") + ",rowid " + (newest ? "DESC" : "ASC") + " LIMIT 1");
+    synchronized Batch nextBatch(boolean newest, int maxRecords, int maxBytes, Collection<String> skip) throws SQLException {
+        String run = text("SELECT run_id FROM journals WHERE unsent>0 AND run_id NOT IN (" + marks(skip) + ") ORDER BY started_at " + (newest ? "DESC" : "ASC") + ",rowid " + (newest ? "DESC" : "ASC") + " LIMIT 1", skip.toArray());
         if (run == null) return null;
         List<Rec> l = new ArrayList<Rec>();
         int bytes = 0;
@@ -200,6 +209,7 @@ final class Outbox implements AutoCloseable {
         }
         t.lastSync = meta("last_sync");
         t.waitingBytes = waitingBytes;
+        t.blockedBytes = blockedBytes;
         return t;
     }
 

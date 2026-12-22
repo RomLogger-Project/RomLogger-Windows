@@ -17,6 +17,7 @@ final class Labels {
         if ("recording".equals(state)) return "記録中" + source + (hz instanceof Number ? String.format("（毎秒 %.1f 回）", ((Number) hz).doubleValue()) : "")
                 + (drops instanceof Number && ((Number) drops).longValue() > 0 ? "、保存できなかった計測 " + drops + " 件" : "");
         if ("no_binding".equals(reason)) return "未登録のため記録していません";
+        if ("vehicle_changed".equals(reason)) return "計測中に別の車両で登録されたため記録していません。RomRaiderの計測を止めて、始め直してください";
         if ("ecu_mismatch".equals(reason)) return "登録時と違うECUのため記録していません";
         if ("writer_locked".equals(reason)) return "別のRomRaiderが記録中のため記録していません";
         if ("write_error".equals(reason)) return "記録を保存できません。空き容量を確認してください";
@@ -32,7 +33,7 @@ final class Labels {
     }
 
     static String unsent(Outbox.Totals t) {
-        return t.unsent + " 件" + (t.waitingBytes < 0 ? "（確認中）" : t.waitingBytes > 0 ? "（ほかに取込待ちの記録があります）" : "");
+        return t.unsent + " 件" + (t.waitingBytes < 0 ? "（確認中）" : t.waitingBytes > 0 ? "（ほかに取込待ちの記録があります）" : t.blockedBytes > 0 ? "（ほかに取り込めない記録があります。エラーを確かめてください）" : "");
     }
 
     static String local(String utc) {

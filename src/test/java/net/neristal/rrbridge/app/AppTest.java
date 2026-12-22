@@ -84,6 +84,7 @@ public final class AppTest {
         haltAndBackoff();
         poison();
         blanketRefusal();
+        twoPoisoned();
         profileRejected();
         order();
         killDuringImport();
@@ -203,6 +204,8 @@ public final class AppTest {
     static void blanketRefusal() throws Exception {
         try (Rig r = new Rig()) {
             r.delivery.patience = 3;
+            long[] t = {0};
+            r.delivery.clock = () -> t[0] += 1000000;
             new Journal(r.b, "2026-12-22T10:00:00.000Z", "synthetic", "-").add(300);
             importAll(r.importer, false, null);
             r.delivery.step();
@@ -216,6 +219,22 @@ public final class AppTest {
             check("隔離を未送信へ戻せる", r.box.requeue() == 128 && r.box.totals().quarantined == 0 && r.box.totals().unsent == 128);
             r.drain();
             check("戻した分も届き、件数が合う", r.server.records.size() == 300 && r.box.totals().unsent == 0 && r.box.totals().unsentBytes == 0 && r.box.totals().acked == 300);
+        }
+    }
+
+    /** 送れない run が2つあっても、間の run は送られ、どちらも隔離まで進む */
+    static void twoPoisoned() throws Exception {
+        try (Rig r = new Rig()) {
+            r.delivery.patience = 10;
+            long[] t = {0};
+            r.delivery.clock = () -> t[0];
+            Journal a = new Journal(r.b, "2026-12-22T10:00:00.000Z", "synthetic", "-").add(3), good = new Journal(r.b, "2026-12-22T11:00:00.000Z", "synthetic", "-").add(5), z = new Journal(r.b, "2026-12-22T12:00:00.000Z", "synthetic", "-").add(3);
+            importAll(r.importer, false, null);
+            r.server.fault = (s, p, b, x) -> p.endsWith("batches") && !String.valueOf(b).contains(good.profile) ? (Integer) 422 : null;
+            for (int i = 0; i < 12; i++) t[0] += Math.max(1, r.delivery.step());
+            check("拒否が続く run があっても、ほかの run は送る", r.server.records.size() == 5 && r.box.totals().quarantined == 0);
+            for (int i = 0; i < 2000 && r.box.totals().unsent > 0; i++) t[0] += Math.max(1, r.delivery.step());
+            check("2つとも隔離まで進む", r.box.totals().quarantined == 6 && r.box.totals().unsent == 0);
         }
     }
 

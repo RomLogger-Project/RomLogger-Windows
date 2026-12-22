@@ -138,6 +138,8 @@ final class ProductRecorder {
     private final Map<String, Long> missed = new LinkedHashMap<String, Long>();
     private final ArrayDeque<Long> badFrames = new ArrayDeque<Long>();
     private String mismatch;
+    /** 今の計測（開始から停止まで）で最初に応答を受けた割当の車両。途中で別の車両に変わったら、計測を始め直すまで記録しない */
+    private String loggingVehicle;
     private String fingerprint = "unknown";
     private Map<String, String> expected;
     private First first;
@@ -202,6 +204,8 @@ final class ProductRecorder {
                 synchronized (this) {
                     if (closed) { if (next != null) next.close(); return; }
                     if (problem != null && !problem.equals(leaseProblem)) Agent.log("recording blocked: " + problem);
+                    missed.clear(); // 前の割当で数えた件数
+                    badFrames.clear();
                     lease = next;
                     leaseProblem = problem;
                     // 前の割当（別の車両かもしれない）の値を新しい割当の状態として見せない
@@ -240,6 +244,8 @@ final class ProductRecorder {
         if (stoppedAt > now) stoppedAt = now;
         if (at <= stoppedAt) return;
         if (run != null && run.ecuId == null) endRun("logging_start");
+        if (loggingVehicle == null) loggingVehicle = lease.vehicleId;
+        if (vehicleChanged()) return;
         // 壊れた応答の直後に作られた Response の中身は前回の値。新しい測定として残さない
         boolean stale = false;
         while (!badFrames.isEmpty() && badFrames.peek() <= at) { badFrames.poll(); stale = true; }
@@ -400,7 +406,10 @@ final class ProductRecorder {
         lastKey = null; // 次の run は先頭の応答から境目の規則を適用する
     }
 
+    private boolean vehicleChanged() { return lease != null && loggingVehicle != null && !loggingVehicle.equals(lease.vehicleId); }
+
     synchronized void loggingStopped() {
+        loggingVehicle = null;
         if (run != null && run.ecuId == null) return; // 自己試験
         endRun("logging_stopped");
         mismatch = null;
@@ -546,7 +555,7 @@ final class ProductRecorder {
     synchronized String sourceKind() { return run == null ? liveSource : run.sourceKind; }
 
     synchronized Map<String, Object> status() {
-        String reason = lease == null ? leaseProblem : writeFailed ? "write_error" : mismatch != null ? "ecu_mismatch" : null;
+        String reason = lease == null ? leaseProblem : writeFailed ? "write_error" : vehicleChanged() ? "vehicle_changed" : mismatch != null ? "ecu_mismatch" : null;
         Map<String, Object> m = new LinkedHashMap<String, Object>();
         m.put("state", reason != null ? "blocked" : run != null ? "recording" : "idle");
         m.put("reason", reason);

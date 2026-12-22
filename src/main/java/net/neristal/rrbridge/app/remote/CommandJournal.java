@@ -131,13 +131,15 @@ final class CommandJournal implements AutoCloseable {
 
     synchronized void delivered(Report r) throws SQLException { update("UPDATE reports SET delivery='sent',last_error=NULL WHERE report_id=?", r.id); }
     synchronized void undeliverable(Report r, String error) throws SQLException { update("UPDATE reports SET delivery='undeliverable',last_error=? WHERE report_id=?", error, r.id); }
-    /** 登録できない profile を証拠にした報告を取り下げ、要求を結果不明にする */
+    /** 登録できない profile を証拠にした報告を取り下げ、要求を結果不明にする。証拠の要らない結果（失敗・結果不明）が控えていればそれを送る */
     synchronized void unproven(Report r, String error, String reason, long now) throws SQLException {
         begin();
         try {
-            update("UPDATE reports SET delivery='undeliverable',last_error=? WHERE command_id=? AND delivery='pending'", error, r.commandId);
-            queue(r.commandId, "unknown", null, reason, now);
-            update("UPDATE commands SET state='unknown',reason=?,acknowledged=0,updated_at=? WHERE command_id=?", reason, now, r.commandId);
+            update("UPDATE reports SET delivery='undeliverable',last_error=? WHERE command_id=? AND delivery='pending' AND profile_revision_id IS NOT NULL", error, r.commandId);
+            if (text("SELECT 1 FROM reports WHERE command_id=? AND delivery='pending'", r.commandId) == null) {
+                queue(r.commandId, "unknown", null, reason, now);
+                update("UPDATE commands SET state='unknown',reason=?,acknowledged=0,updated_at=? WHERE command_id=?", reason, now, r.commandId);
+            }
             db.commit();
         } finally { end(); }
     }

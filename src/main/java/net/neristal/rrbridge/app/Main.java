@@ -142,7 +142,7 @@ public final class Main {
             try {
                 Outbox.Totals t = box.totals();
                 OUT.println("最終同期: " + (t.lastSync == null ? "なし" : t.lastSync));
-                OUT.println("未送信: " + t.unsent + " 件、送信済み: " + t.acked + " 件、隔離: " + t.quarantined + " 件");
+                OUT.println("未送信: " + t.unsent + " 件" + (JournalImporter.behind(b, box) == 0 ? "" : "（ほかに取込待ちの記録があります）") + "、送信済み: " + t.acked + " 件、隔離: " + t.quarantined + " 件");
                 String error = box.meta("last_error");
                 if (error != null) OUT.println("直近のエラー: " + error);
             } finally { box.close(); }

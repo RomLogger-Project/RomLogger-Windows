@@ -506,6 +506,15 @@ public final class RemotePlanClientTest {
             same(1, e.unknown().size());
             same(1, e.agent.requests.size());
         }
+        for (String end : new String[] {"failed", "unknown"}) try (Env e = new Env()) { // 後に控えた結果は、証拠の報告を取り下げても届く
+            String a = e.apply();
+            e.registered = false;
+            e.poll(); e.agent.step(a, "applied", null); e.poll(); e.agent.step(a, end, "rate_too_low"); e.poll();
+            for (int i = 0; i < 20 && ((Number) e.client.status().get("pending_reports")).intValue() > 0; i++) { e.pass(605000); e.poll(); }
+            same(end, e.server.commands.get(a).status);
+            same(end, e.state(a));
+            same(0L, ((Number) e.client.status().get("pending_reports")).longValue());
+        }
     }
 
     static void superseded() throws Exception {

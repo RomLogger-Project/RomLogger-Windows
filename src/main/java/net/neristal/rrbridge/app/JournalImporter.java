@@ -42,6 +42,7 @@ final class JournalImporter {
     private final Map<String, String> errors = Collections.synchronizedMap(new LinkedHashMap<String, String>());
     private Set<String> allowed = Collections.emptySet();
     private long waiting;
+    private boolean holdEcu;
     private final Set<String> dead = new HashSet<String>(), checked = new HashSet<String>(), verified = new HashSet<String>();
 
     JournalImporter(Binding binding, Outbox box) { this(binding, box, 500, 60000); }
@@ -63,12 +64,25 @@ final class JournalImporter {
         for (String id : ids) allowed.add(id.toUpperCase(java.util.Locale.ROOT));
     }
 
+    /** ECUを確かめられない間、実ECUの run を取り込まない（合成の run は取り込む） */
+    void holdEcu(boolean hold) { holdEcu = hold; }
+
+    /** 台帳へ取り込んでいないバイト数。動作中のアプリの外から見るとき用 */
+    static long behind(Binding b, Outbox box) throws Exception {
+        File[] files = files(new File(b.dir, "journal"));
+        long n = 0;
+        if (files != null) for (File f : files)
+            n += Math.max(0, f.length() - box.number("SELECT max(offset,coalesce(finished_length,0)) FROM journals WHERE run_id=?", f.getName().substring(0, 36)));
+        return n;
+    }
+
     /** まだ取り込んでいないものも含め、最初に始まった実ECUの run の ECU ID。無ければ null */
-    String earliestEcu() throws IOException {
-        File[] files = files();
+    String earliestEcu() {
+        File[] files = files(dir);
         String at = null, ecu = null;
         if (files != null) for (File f : files) {
-            byte[] b = read(f, 0, (int) Math.min(TAIL, f.length()));
+            byte[] b;
+            try { b = read(f, 0, (int) Math.min(TAIL, f.length())); } catch (IOException unreadable) { continue; } // 取込時に表示する
             int lf = 0;
             while (lf < b.length && b[lf] != '\n') lf++;
             if (lf == b.length) continue;
@@ -80,32 +94,34 @@ final class JournalImporter {
         return ecu;
     }
 
-    private File[] files() { return dir.listFiles((d, n) -> n.matches(AppPaths.UUID_RE + "\\.rlp")); }
+    private static File[] files(File dir) { return dir.listFiles((d, n) -> n.matches(AppPaths.UUID_RE + "\\.rlp")); }
 
     /**
      * 全ファイルを1区切りずつ取り込む。続きがあれば true。
      * @param agentKnown エージェントの状態を取得できたか  @param activeRun 記録中の run（無ければ null）
      */
     boolean pass(boolean agentKnown, String activeRun) throws Exception {
-        File[] files = files();
-        if (files == null) { box.waitingBytes = 0; return false; }
+        File[] files = files(dir);
+        if (files == null) { box.waitingBytes = box.blockedBytes = 0; return false; }
         java.util.Arrays.sort(files);
         String newest = box.text("SELECT max(started_at) FROM journals");
         boolean more = false;
         waiting = 0;
+        long blocked = 0;
         for (File f : files) {
             String run = f.getName().substring(0, 36);
-            if (dead.contains(run)) { waiting += rest(f, run); continue; }
+            if (dead.contains(run)) { blocked += rest(f, run); continue; }
             try {
                 more |= one(f, run, newest, agentKnown, activeRun);
                 errors.remove(run);
             } catch (Stop s) {
                 errors.put(run, s.getMessage());
                 if (!s.recheck) dead.add(run);
-                waiting += rest(f, run);
+                blocked += rest(f, run);
             }
         }
         box.waitingBytes = waiting;
+        box.blockedBytes = blocked;
         return more;
     }
 
@@ -197,6 +213,7 @@ final class JournalImporter {
                 try {
                     if (j == null) {
                         j = header(run, line);
+                        if (holdEcu && j.get("source_kind").equals("ecu")) throw new Stop("ECUの確認ができないため、まだ取り込んでいません", true);
                         if (j.get("source_kind").equals("ecu") && j.get("ecu_id") != null && !allowed.isEmpty() && !allowed.contains(j.get("ecu_id").toUpperCase(java.util.Locale.ROOT)))
                             throw new Stop("登録した車両と違うECU（ID " + j.get("ecu_id") + "）の記録なので送っていません", true);
                         captured = j.get("started_at");
