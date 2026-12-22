@@ -1,0 +1,133 @@
+package net.neristal.rrbridge.app;
+
+import java.awt.GraphicsEnvironment;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.io.RandomAccessFile;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
+import java.nio.charset.StandardCharsets;
+
+/** 入口。引数なし=画面、pair / status / run / selftest = コマンド。秘密は引数で受け取らない。 */
+public final class Main {
+    private static final PrintStream OUT = System.out;
+
+    // ==== W1統合点: W1-D の RemotePlanClient をここで包んで返す。null の間は遠隔計画を動かさない ====
+    static final RemoteRunner.Factory REMOTE = null;
+
+    /** 同じデータディレクトリでの多重起動を防ぐ。取れなければ null。プロセス終了で必ず外れる */
+    static final class AppLock implements AutoCloseable {
+        private final RandomAccessFile file;
+        private AppLock(RandomAccessFile f) { file = f; }
+        static AppLock acquire(AppPaths p) throws IOException {
+            AppPaths.mkdirs(p.data);
+            RandomAccessFile f = new RandomAccessFile(p.lock, "rw");
+            FileLock l = null;
+            try { l = f.getChannel().tryLock(); } catch (OverlappingFileLockException same) { /* 同じJVMで取得済み */ }
+            finally { if (l == null) f.close(); }
+            return l == null ? null : new AppLock(f);
+        }
+        @Override public void close() throws IOException { file.close(); }
+    }
+
+    public static void main(String[] args) {
+        int code;
+        try { code = run(args); }
+        catch (Exception e) {
+            // 例外文には入力値が入り得るので出さない
+            String text = "RomLoggerを開始できません（" + e.getClass().getSimpleName() + "）";
+            System.err.println(text);
+            if (args.length == 0 && !GraphicsEnvironment.isHeadless()) MainWindow.alert(text);
+            code = 1;
+        }
+        if (code >= 0) System.exit(code);
+    }
+
+    /** 終了コード。-1 は画面が動き続けることを示す */
+    private static int run(String[] args) throws Exception {
+        AppPaths paths = AppPaths.fromSystem();
+        String command = args.length == 0 ? "" : args[0];
+        if (args.length > 1) return usage();
+        switch (command) {
+            case "status": return status(paths);
+            case "selftest": return selfTest(paths);
+            case "": case "run": case "pair": break;
+            default: return usage();
+        }
+        AppLock lock = AppLock.acquire(paths);
+        if (lock == null) {
+            String text = "RomLoggerは既に起動しています";
+            System.err.println(text);
+            if (command.isEmpty() && !GraphicsEnvironment.isHeadless()) MainWindow.alert(text);
+            return 3;
+        }
+        if (command.equals("pair")) return pair(paths);
+        AppService service = new AppService(paths, new SecretStore(), REMOTE);
+        service.start();
+        if (command.isEmpty()) { MainWindow.open(service); return -1; }
+        Runtime.getRuntime().addShutdownHook(new Thread(service::close));
+        OUT.println("実行中です。終了は Ctrl+C");
+        while (true) Thread.sleep(60000);
+    }
+
+    private static int usage() {
+        System.err.println("使い方: java -jar romlogger-app.jar [pair|status|run|selftest]\n  pair は標準入力の1行目に Server URL、2行目にペアリングコードを読みます");
+        return 2;
+    }
+
+    private static int pair(AppPaths paths) throws Exception {
+        BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        String url = in.readLine(), code = in.readLine();
+        Enrollment.Outcome o = new Enrollment(new BindingStore(paths, new SecretStore()), 20000).enroll(url, code);
+        (o.ok() ? OUT : System.err).println(o.message());
+        return o.ok() ? 0 : 1;
+    }
+
+    /** 動作中のアプリを邪魔しない読み取りだけ */
+    private static int status(AppPaths paths) throws Exception {
+        Binding b = new BindingStore(paths, new SecretStore()).load();
+        OUT.println("登録: " + (b == null ? "未登録" : b.vehicleName + "（端末 " + b.deviceId + "、" + b.server + "）"));
+        AgentView a = paths.token.isFile() ? AgentView.fetch(AgentView.client(new AppConfig(paths))) : AgentView.NONE;
+        OUT.println("記録: " + Labels.recording(a));
+        File db = b == null ? null : new File(b.dir, "outbox.db");
+        if (db != null && db.isFile()) {
+            Outbox box = new Outbox(db);
+            try {
+                Outbox.Totals t = box.totals();
+                OUT.println("最終同期: " + (t.lastSync == null ? "なし" : t.lastSync));
+                OUT.println("未送信: " + t.unsent + " 件、送信済み: " + t.acked + " 件、隔離: " + t.quarantined + " 件");
+                String error = box.meta("last_error");
+                if (error != null) OUT.println("直近のエラー: " + error);
+            } finally { box.close(); }
+        }
+        return 0;
+    }
+
+    /** このPCで保存・台帳・起動設定が使えるかの確認。Serverへは何も送らない */
+    private static int selfTest(AppPaths paths) throws Exception {
+        AppPaths.mkdirs(paths.data);
+        boolean ok = true;
+        try { new SecretStore().check(paths.data); OUT.println("OK 資格情報の保護と読み戻し"); }
+        catch (IOException e) { ok = false; OUT.println("NG 資格情報の保護: " + e.getMessage()); }
+        File dir = java.nio.file.Files.createTempDirectory(paths.data.toPath(), "selftest").toFile();
+        try {
+            Outbox box = new Outbox(new File(dir, "outbox.db"));
+            try { box.meta("probe", "1"); if (!"1".equals(box.meta("probe"))) throw new IOException(); } finally { box.close(); }
+            OUT.println("OK 送信台帳（SQLite）");
+        } catch (Exception | LinkageError e) { ok = false; OUT.println("NG 送信台帳（SQLite）: " + e.getClass().getSimpleName()); }
+        finally {
+            File[] left = dir.listFiles();
+            if (left != null) for (File f : left) f.delete();
+            dir.delete();
+        }
+        String bad = Launcher.problem(new File(new AppConfig(paths).romRaiderDir()));
+        OUT.println(bad == null ? "OK RomRaiderの場所" : "注意 " + bad);
+        OUT.println((Launcher.defaultBridge().isFile() ? "OK" : "注意 見つかりません:") + " rrbridge.jar");
+        return ok ? 0 : 1;
+    }
+
+    private Main() {}
+}
