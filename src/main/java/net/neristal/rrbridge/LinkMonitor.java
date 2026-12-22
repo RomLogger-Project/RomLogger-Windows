@@ -29,6 +29,13 @@ final class LinkMonitor {
     volatile long lastErrorMs = 0, lastEcuInitMs = 0;
     private Object appender;
 
+    /** 製品モードの通知先。null なら従来どおり PoC の Stream へ流す。どのスレッドからも呼ばれるので I/O をしない */
+    interface Listener {
+        void ecuInit(String ecuId);
+        void linkError(long count, String message);
+    }
+    volatile Listener listener;
+
     /** ルートロガーに付いていなければ付ける。log4j が無い環境（試験）では何もしない */
     synchronized void ensureAttached() {
         try {
@@ -72,6 +79,8 @@ final class LinkMonitor {
             ecuInits.incrementAndGet();
             ecuId = msg.substring(i + 9).trim();
             lastEcuInitMs = now;
+            Listener l = listener;
+            if (l != null) l.ecuInit(ecuId);
         }
         boolean commError = "ERROR".equals(level) && (msg.contains("readMsg") || msg.contains("timeout")
                 || msg.contains("Error sending init") || msg.contains("Error occurred")
@@ -82,7 +91,11 @@ final class LinkMonitor {
             lastError = text.length() > 300 ? text.substring(0, 300) : text;
             lastErrorAt = Util.fmt(new java.util.Date(now));
             // 転送ストリームにも残す（連続する場合は10秒に1回まで）
-            if (now - lastErrorMs > 10000) Stream.INSTANCE.event("link_error count=" + n + " " + lastError);
+            if (now - lastErrorMs > 10000) {
+                Listener l = listener;
+                if (l != null) l.linkError(n, lastError);
+                else Stream.INSTANCE.event("link_error count=" + n + " " + lastError);
+            }
             lastErrorMs = now;
         }
     }

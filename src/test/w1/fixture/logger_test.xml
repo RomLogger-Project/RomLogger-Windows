@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 試験専用の合成定義。実車・実ECUのアドレスや換算ではない。 -->
+<logger version="370">
+ <protocols>
+  <protocol id="SSM" baud="4800" databits="8" stopbits="1" parity="0" connect_timeout="2000" send_timeout="55">
+   <transports>
+    <transport id="iso9141" name="K-Line" desc="synthetic">
+     <module id="ecu" address="0x10" desc="Engine Control Unit" tester="0xF0" fastpoll="true"/>
+    </transport>
+   </transports>
+   <parameters>
+    <parameter id="P1" name="Engine Speed" desc="synthetic" target="1">
+     <address>0x00000E</address>
+     <conversions>
+      <conversion units="rpm" expr="x*16" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P2" name="Coolant Temperature" desc="synthetic" target="1">
+     <address>0x000008</address>
+     <conversions>
+      <conversion units="°C" expr="x-40" format="0"/>
+      <conversion units="°F" expr="32+9*(x-40)/5" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P3" name="Vehicle Speed" desc="synthetic" target="1">
+     <address>0x000010</address>
+     <conversions>
+      <conversion units="km/h" expr="x" format="0"/>
+      <conversion units="mph" expr="x*0.621371192" format="0.0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P4" name="Throttle &amp; Angle" desc="synthetic" target="1">
+     <address>0x000015</address>
+     <conversions>
+      <conversion units="%" expr="x*100/255" format="0.00"/>
+     </conversions>
+    </parameter>
+    <parameter id="P5" name="Boost &quot;Rel&quot;" desc="synthetic" target="1">
+     <address>0x000024</address>
+     <conversions>
+      <conversion units="kPa" expr="x-100" format="0"/>
+      <conversion units="psi &lt;g&gt;" expr="(x-100)*0.1450377" format="0.0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P6" name="Air/Fuel Ratio" desc="synthetic" target="1">
+     <address>0x000046</address>
+     <conversions>
+      <conversion units="AFR" expr="1470/x" format="0.00"/>
+     </conversions>
+    </parameter>
+    <parameter id="P10" name="Filler 10" desc="synthetic" target="1">
+     <address>0x00010A</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P11" name="Filler 11" desc="synthetic" target="1">
+     <address>0x00010B</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P12" name="Filler 12" desc="synthetic" target="1">
+     <address>0x00010C</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P13" name="Filler 13" desc="synthetic" target="1">
+     <address>0x00010D</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P14" name="Filler 14" desc="synthetic" target="1">
+     <address>0x00010E</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P15" name="Filler 15" desc="synthetic" target="1">
+     <address>0x00010F</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P16" name="Filler 16" desc="synthetic" target="1">
+     <address>0x000110</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P17" name="Filler 17" desc="synthetic" target="1">
+     <address>0x000111</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P18" name="Filler 18" desc="synthetic" target="1">
+     <address>0x000112</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P19" name="Filler 19" desc="synthetic" target="1">
+     <address>0x000113</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P20" name="Filler 20" desc="synthetic" target="1">
+     <address>0x000114</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P21" name="Filler 21" desc="synthetic" target="1">
+     <address>0x000115</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P22" name="Filler 22" desc="synthetic" target="1">
+     <address>0x000116</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P23" name="Filler 23" desc="synthetic" target="1">
+     <address>0x000117</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P24" name="Filler 24" desc="synthetic" target="1">
+     <address>0x000118</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P25" name="Filler 25" desc="synthetic" target="1">
+     <address>0x000119</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P26" name="Filler 26" desc="synthetic" target="1">
+     <address>0x00011A</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P27" name="Filler 27" desc="synthetic" target="1">
+     <address>0x00011B</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P28" name="Filler 28" desc="synthetic" target="1">
+     <address>0x00011C</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P29" name="Filler 29" desc="synthetic" target="1">
+     <address>0x00011D</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P30" name="Filler 30" desc="synthetic" target="1">
+     <address>0x00011E</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P31" name="Filler 31" desc="synthetic" target="1">
+     <address>0x00011F</address>
+     <conversions>
+      <conversion units="raw" expr="x" format="0"/>
+     </conversions>
+    </parameter>
+    <parameter id="P40" name="Load" desc="synthetic derived" target="1">
+     <depends>
+      <ref parameter="P1"/>
+      <ref parameter="P3"/>
+     </depends>
+     <conversions>
+      <conversion units="g/rev" expr="[P3:km/h]*100/[P1:rpm]" format="0.00"/>
+     </conversions>
+    </parameter>
+   </parameters>
+   <switches>
+    <switch id="S20" name="Defogger Switch" desc="synthetic" byte="0x000064" bit="5" target="1"/>
+    <switch id="S1" name="Idle Switch" desc="synthetic" byte="0x000062" bit="0" target="1"/>
+   </switches>
+  </protocol>
+ </protocols>
+</logger>
