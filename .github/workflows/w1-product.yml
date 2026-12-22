@@ -69,8 +69,9 @@ jobs:
         run: bash scripts/product/package.sh
       - name: Existing self test
         run: bash test.sh
-      - name: App and remote plan tests
+      - name: Recorder, app and remote plan tests
         run: |
+          bash scripts/product/test-recorder.sh
           bash scripts/product/test-app.sh
           bash scripts/product/test-remote.sh
       - name: RomRaider integration with the synthetic ECU (Xvfb)
@@ -144,10 +145,11 @@ jobs:
           { echo "JAVA=$JAVA"; echo "ROMRAIDER_SRC=$PWD/.w1/romraider"; } >> "$GITHUB_ENV"
       - name: Build the package
         run: bash scripts/product/package.sh
-      - name: App tests on 32-bit Java 8 (SQLite, DPAPI)
+      - name: Recorder, app and remote plan tests on 32-bit Java 8 (SQLite, DPAPI)
         run: |
           # The tests rebuild build/product; keep the package outside.
           mkdir -p "$RUNNER_TEMP/package" && cp build/product/romlogger-windows-w1-*.zip* "$RUNNER_TEMP/package/"
+          bash scripts/product/test-recorder.sh
           bash scripts/product/test-app.sh
           bash scripts/product/test-remote.sh
       - name: 32-bit RomRaider with the synthetic ECU
