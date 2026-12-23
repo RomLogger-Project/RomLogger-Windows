@@ -455,3 +455,4 @@ Actual child parent replacement caused the prior stager to write a competing emp
 - 未確認: Cloudflare 経由、X270 の Java 8 での負荷、実際の通信量。
 - 追加（同日、Server側からの依頼）: 応答に印が無くなったら 200 でも非圧縮へ戻すようにした。Server の PR #170 が `main` へ統合されたので（`0b11551`）、CI の通し試験の Server をこの版へ上げ、圧縮した送信が実際に使われたことも確かめるようにした。
 - 取り決めの改訂（wire v1.4.1、Server PR #172、`cfca42d`、未マージ）と照合し、実装の変更は不要だった。手元の結合に通知停止（`ROMLOGGER_ANNOUNCE_GZIP=false`）と再開を加え、合成2816件で欠落・重複・隔離なし。停止後は1回だけ圧縮で届き、次から非圧縮になった。
+- Server の gzip 対応（wire v1.4.1）が 2026-12-23 15:23 JST に本番へ反映された（`38b9dcc`、Server側の報告）。CI の通し試験をこの版へ上げた。Cloudflare 経由では、圧縮した要求に 401 と `accept-encoding: gzip` が返ることを Server側が確認。登録済みの端末からの圧縮送信と実際の通信量は未確認。
