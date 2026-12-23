@@ -187,6 +187,19 @@ public final class AppTest {
             r.drain();
             check("200でも印が無くなれば次から非圧縮、戻れば再び圧縮", r.server.encodings.equals(java.util.Arrays.asList("-", "gzip", "-", "-", "gzip")) && complete(r, 640));
         }
+        for (int status : new int[] {401, 403, 426, 429}) try (Rig r = gzipRig(384, true)) {
+            r.delivery.step();
+            r.delivery.step();
+            r.server.accepts = null; // 印の無い応答。中継機器のものかもしれない
+            r.server.fault = (s, p, b, x) -> status;
+            r.delivery.step();
+            check("印の無い " + status + " では送り直さず、未送信のまま持つ", r.server.encodings.equals(java.util.Arrays.asList("-", "gzip")) && r.box.totals().unsent == 256 && r.box.totals().quarantined == 0);
+            if (status == 401) continue; // 送信が止まる
+            r.server.fault = null;
+            r.server.accepts = "gzip";
+            r.drain();
+            check("印の無い " + status + " のあとは非圧縮に戻る", r.server.encodings.equals(java.util.Arrays.asList("-", "gzip", "-", "gzip")) && complete(r, 384));
+        }
         for (int status : new int[] {400, 413, 415, 422}) for (String code : new String[] {null, "INVALID_REQUEST"}) try (Rig r = gzipRig(384, true)) {
             r.delivery.step(); // 定義
             r.delivery.step(); // 非圧縮で対応を知る

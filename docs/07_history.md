@@ -454,3 +454,4 @@ Actual child parent replacement caused the prior stager to write a competing emp
 - 手元の結合（loopback、PostgreSQL 16、合成2048件、Server `936a1dc` = 未マージの PR #170）: 対応前 → 対応 → 対応前へ戻す → 対応 → 本文の破損1回、の順に同じアプリで送り、欠落・重複・隔離なし。保存された内容は原本と一致。128件の要求は約40.9KBから約4.7KB（1項目の合成データなので、実データより縮みやすい）。
 - 未確認: Cloudflare 経由、X270 の Java 8 での負荷、実際の通信量。
 - 追加（同日、Server側からの依頼）: 応答に印が無くなったら 200 でも非圧縮へ戻すようにした。Server の PR #170 が `main` へ統合されたので（`0b11551`）、CI の通し試験の Server をこの版へ上げ、圧縮した送信が実際に使われたことも確かめるようにした。
+- 取り決めの改訂（wire v1.4.1、Server PR #172、`cfca42d`、未マージ）と照合し、実装の変更は不要だった。手元の結合に通知停止（`ROMLOGGER_ANNOUNCE_GZIP=false`）と再開を加え、合成2816件で欠落・重複・隔離なし。停止後は1回だけ圧縮で届き、次から非圧縮になった。
