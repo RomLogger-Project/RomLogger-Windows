@@ -87,8 +87,9 @@ class Server:
     def __init__(self, path, url, log):
         self.path, self.log, self.port, self.proc = path, log, free_port(), None
         self.origin = f"http://127.0.0.1:{self.port}"
+        self.batches = Path(log.name).parent.parent / "batch-encodings.txt"
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("ROMLOGGER_")}
-        self.env.update(DATABASE_URL=url, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1",
+        self.env.update(DATABASE_URL=url, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", W1_BATCH_LOG=str(self.batches),
                         ROMLOGGER_ENROLLMENT_SECRET=secrets.token_urlsafe(48), ROMLOGGER_ENROLLMENT_ALLOW_HTTP="true",
                         ROMLOGGER_ENABLE_COMMAND_CLAIM="true", ROMLOGGER_ENABLE_SIMULATED_PLAN_DELIVERY="true")
 
@@ -106,7 +107,7 @@ class Server:
         return self.json("product_v1.measurement.cli", "--operator", "w1e2e", *args)
 
     def start(self):
-        self.proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "product_v1.api:app", "--host", "127.0.0.1",
+        self.proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "logged_api:app", "--app-dir", str(ROOT / "tests/w1"), "--host", "127.0.0.1",
                                       "--port", str(self.port), "--no-access-log"], cwd=self.path, env=self.env,
                                      stdout=self.log, stderr=subprocess.STDOUT)
 
@@ -425,6 +426,11 @@ def run_flow(f):
     wait("test data", 60, lambda: sum(r["run"] == run for r in Journal(data, device2).rows()) >= 102)
     n, obs = f.verify_all_delivered(device2)
     res.ok("final reconciliation", f"{n} records of the new device, {obs} observations")
+
+    # Records above were compared with the journal, so the compressed batches were stored unchanged.
+    sent = s.batches.read_text(encoding="utf-8").split()
+    assert sent[0] == "-" and sent[-1] == "gzip" and set(sent) == {"-", "gzip"}, f"unexpected encodings: {sent[:3]}..{sent[-3:]}"
+    res.ok("gzip after the Server announces it", f"{sent.count('gzip')} of {len(sent)} batches compressed; the first one was not")
 
 
 def main():

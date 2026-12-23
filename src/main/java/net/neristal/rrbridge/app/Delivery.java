@@ -28,7 +28,7 @@ final class Delivery {
     private static final int GZIP_PATIENCE = 3;
     /** 圧縮してよいか。設定で無効にしたときと、圧縮した本文を Server が読めなかったときは false */
     boolean gzipAllowed = true;
-    /** Server が対応を知らせてきたか。非圧縮から始める（wire v1 §4.6） */
+    /** 直近の応答（通信断と 5xx を除く）で Server が対応を知らせたか。非圧縮から始める（wire v1 §4.6） */
     private boolean gzip;
     private int gzipRefused;
     LongSupplier clock = () -> System.nanoTime() / 1000000;
@@ -159,7 +159,7 @@ final class Delivery {
             r = zipped ? server.postGzip(path, json) : server.post(path, json);
             if (zipped && gzipRefused(r)) r = server.post(path, json); // 何も保存されていないので、同じ内容を1回だけ送り直す
             else if (zipped && r.status == 200) gzipRefused = 0;
-            if (r.acceptsGzip) gzip = true;
+            if (r.status < 500) gzip = r.acceptsGzip; // 印が無くなったら、200 でも次から非圧縮へ戻す
         } catch (IOException e) { throw link.failure(e); }
         if (r.status != 200) return r;
         Long count = Json.integer(r.body, "record_count"), inserted = Json.integer(r.body, "inserted_count"), dup = Json.integer(r.body, "duplicate_count");

@@ -177,6 +177,16 @@ public final class AppTest {
             r.drain();
             check("設定で無効なら対応Serverにも圧縮しない", r.server.encodings.equals(java.util.Arrays.asList("-", "-", "-")) && complete(r, 300));
         }
+        try (Rig r = gzipRig(640, true)) {
+            r.delivery.step(); // 定義
+            r.delivery.step(); // 非圧縮で対応を知る
+            r.server.accepts = null; // 圧縮は受け付けるが、通知は止めた
+            r.delivery.step();
+            r.delivery.step();
+            r.server.accepts = "gzip";
+            r.drain();
+            check("200でも印が無くなれば次から非圧縮、戻れば再び圧縮", r.server.encodings.equals(java.util.Arrays.asList("-", "gzip", "-", "-", "gzip")) && complete(r, 640));
+        }
         for (int status : new int[] {400, 413, 415, 422}) for (String code : new String[] {null, "INVALID_REQUEST"}) try (Rig r = gzipRig(384, true)) {
             r.delivery.step(); // 定義
             r.delivery.step(); // 非圧縮で対応を知る
