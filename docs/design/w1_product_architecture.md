@@ -22,7 +22,7 @@ RomRaider JVM（既存JRE）                         RomLogger アプリ（別�
 
 | パス | 書く側 | 内容 |
 | --- | --- | --- |
-| `config.properties` | アプリ | `romraider.dir`、`agent.port`（18775）、`remote.enabled`（既定 false） |
+| `config.properties` | アプリ | `romraider.dir`、`agent.port`（18775）、`remote.enabled`（既定 false）、`gzip.enabled`（既定 true。`false` で計測データの圧縮を止める） |
 | `control.token` | アプリ | エージェントAPI用の乱数（起動前に作る） |
 | `binding.properties` | アプリ | 現在の割当: `server`,`device_id`,`vehicle_id`,`vehicle_name`,`ecu_ids`（カンマ区切り、許可済みECU ID）。**秘密は入れない**。原子的に置換 |
 | `bindings/<device_id>/credential` | アプリ | 端末トークン（Windows: DPAPI CurrentUser、それ以外: 0600） |
@@ -105,6 +105,9 @@ public final class RemotePlanClient implements AutoCloseable {
 - 408/429/5xx・通信断: 指数バックオフ（2秒〜120秒、Retry-After優先）。
 - 401、403 `DEVICE_SCOPE`: 送信を止めて「再登録が必要」を表示。記録は続く。データは消さない。5分ごとに状態報告だけを試し、通れば再開する。ほかの403（中継機器など）は通信断と同じ扱い。
 - 413: 分割。409/422: 二分して問題の1件だけ隔離（本文は保持）し、残りを送る。1件も通らないときは Server 側の不具合を疑い、同じ拒否が10回続くまで隔離しない。隔離したものは `requeue` で戻せる。profile の 409/422 はその profile の観測ごと隔離。
+- gzip（wire v1 §4.6、Issue #122）: 計測データだけ。非圧縮から始め、応答ヘッダー `Accept-Encoding: gzip` を見たら次から圧縮する。状態はメモリーだけに持ち、再起動・再登録で非圧縮へ戻る。1回に送る量は圧縮前で数え、圧縮しても増やさない。
+  - 圧縮した要求への 400/413/415/422 に印（上のヘッダー）が無ければ、対応前の版へ戻った Server か中継機器の応答とみなす。分割・隔離より先に判定し、同じ本文を非圧縮で1回だけ送り直す。続けて3回起きたら再起動まで圧縮しない。
+  - 印のある 400 `INVALID_CONTENT_ENCODING` と 415 も送り直し、再起動まで圧縮しない。ほかの応答の扱いは非圧縮と同じ。
 - 遠隔計画のポーリングは送信と別スレッド。
 
 ## 7. 共通の決まり

@@ -221,7 +221,10 @@ final class AppService implements AutoCloseable {
         }
 
         private long deliveryTick() throws Exception {
-            if (delivery == null) delivery = new Delivery(binding, box, server(), link);
+            if (delivery == null) {
+                delivery = new Delivery(binding, box, server(), link);
+                delivery.gzipAllowed = config.gzipEnabled();
+            }
             return delivery.step();
         }
 

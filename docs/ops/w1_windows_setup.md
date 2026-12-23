@@ -51,7 +51,7 @@ RomRaider を直接開いた場合は記録されません。項目は最大20�
 
 | 場所 | 内容 |
 | --- | --- |
-| `config.properties` | RomRaiderの場所、遠隔変更の有効・無効 |
+| `config.properties` | RomRaiderの場所、遠隔変更の有効・無効。`gzip.enabled=false` を足して起動し直すと、送信データの圧縮を止める |
 | `binding.properties` | 今の登録（Server、車両、端末のID。秘密は入らない） |
 | `bindings\<端末ID>\journal` | 計測の原本。自動では消えません |
 | `bindings\<端末ID>\outbox.db` | 未送信と送信済みの管理 |
