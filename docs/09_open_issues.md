@@ -1,5 +1,7 @@
 # 09. 未解決事項・技術的負債・次の作業
 
+> **2026-12-22:** 今後の課題は GitHub Issues と Milestone で管理する（[W2](https://github.com/zawa356/RomRaider_agent/milestone/2)、[W3](https://github.com/zawa356/RomRaider_agent/milestone/3)）。W1 の残件は [W1 台帳 §7](progress/W1.md)。下の表は 2026-10 時点の PoC の記録。#7（計画の受信・検証・適用）は W1 で実装した。#1（実ECU）は W2 で確かめる。
+
 ## 1. 優先度の高い未解決事項
 
 | # | 内容 | 状態 | 次の一手 |

@@ -10,6 +10,8 @@
 
 > **2026-10-13 製品版v1実装に関する注記:** ここに記述されたTSV転送、C8/C9などは**引き続きPoC専用**。製品版Phase 2.1-Aで独立したSQLite ACKスプール、Phase 2.1-BでHTTPS/JSON送信クライアントが追加されたが、**PoCの既存転送APIは変更していない**。製品SenderはまだRRBridgeから自動起動されず、実ServerとのE2Eも未検証。新しいServer–Agent v1の正本は[別リポジトリの通信契約](https://github.com/zawa356/RomRaiderServer/blob/main/docs/interfaces/server_agent_wire_v1.md)。製品実装の進捗は[`product_v1_implementation_progress.md`](product_v1_implementation_progress.md)を参照。
 
+> **2026-12-22 製品モード（W1）:** `-Dromlogger.data=<dir>` を付けて起動したときのエージェントは、この文書の C2〜C8 を使わない。接続口（計測原本 RLP1、`127.0.0.1:18775` の API、設定ファイル）の正本は [`design/w1_product_architecture.md`](design/w1_product_architecture.md) §2〜4、利用者向けコマンド（`RomLogger.cmd status|selftest|run|testdata|requeue`）は [`ops/w1_windows_setup.md`](ops/w1_windows_setup.md) §3、Server との通信は wire v1.3（Server側が正本）。付けなければ従来どおり。
+
 ## 0. 全体図と接続口の一覧
 
 ```

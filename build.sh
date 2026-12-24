@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 for f in lib/RomRaider.jar lib/sqlite-jdbc.jar; do [ -f "$f" ] || { echo "missing $f (lib/README.md 参照)"; exit 1; }; done
 SEP=":"; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) SEP=";";; esac
 rm -rf build dist && mkdir -p build/classes build/receiver dist
-javac -Xlint:-options --release 8 -encoding UTF-8 -cp "lib/RomRaider.jar${SEP}lib/sqlite-jdbc.jar" -d build/classes src/main/java/net/neristal/rrbridge/*.java
+javac -Xlint:-options --release 8 -encoding UTF-8 -cp "lib/RomRaider.jar${SEP}lib/sqlite-jdbc.jar" -d build/classes src/main/java/net/neristal/rrbridge/*.java src/main/java/net/neristal/rrbridge/common/*.java
 jar cfm dist/rrbridge.jar src/main/resources-manifest.txt -C build/classes .
 # 受信サーバーはRomRaiderに依存しないクラスだけで単独jarにする
 mkdir -p build/receiver/net/neristal/rrbridge

@@ -1,5 +1,7 @@
 # RomRaider_agent（RRBridge）
 
+**Windows 版 RomLogger（W1 製品候補、2026-12-22）**：RomRaider の計測を記録し、RomLogger Server へ送るアプリです。[導入と操作](docs/ops/w1_windows_setup.md)／[現状と未検証の範囲](docs/progress/W1.md)。合成データだけで確認した段階で、実車では未検証です。以下の PoC の説明は履歴を含みます。
+
 **2026-10-14 Codex日中自律開発の最新入口**：[Agent引継ぎ](docs/handoff/2026-10-14_codex_day_autonomy.md)／[Server全文](https://github.com/zawa356/RomRaiderServer/blob/main/docs/handoff/2026-10-14_codex_day_autonomy.md)／[日中ログ](docs/handoff/codex_daytime_worklog.md)。最新main/PR/CIを再確認。
 
 

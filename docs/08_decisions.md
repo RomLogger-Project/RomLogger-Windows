@@ -574,3 +574,19 @@ Phase VI preflight left cursor/Vault/RLI2 as UNKNOWN placeholders and collapsed 
 ## D-083 — Adversarial separate-process results keep the writer gate closed
 
 Phase VII-4 drove the single entry with real processes. A WAL-mode v1 writer always leaves `-wal/-shm` and is refused before any child. On a DELETE-journal v1, an actual child holding `BEGIN IMMEDIATE` or `BEGIN EXCLUSIVE` without sidecars is invisible to every read-only check: the entry stores the candidate while reporting `writer_quiescence=WRITER_UNPROVEN` and no authorization. This reproduces the known limit; it is not treated as acceptable writer absence, and nothing promotes it. A writer that has created a hot journal is refused. Two supervisors racing on one root converge on exactly one committed row set; the loser's `owned-runs` creation race (found here, previously an uncoded REVIEW_REQUIRED) now re-checks the winner's directory, and its child meets the winner's locks. Junction/symlink data roots, a second hard link to v1, a same-name session directory with identical copies and unknown/smuggled profile fields are refused before DB access. Subst/drive-letter aliases and real SMB were not created (no system mapping changes) and remain covered only by the injected Phase VI drive probe.
+
+## D-084 — Windows 製品は、追記専用の原本と別プロセスのアプリで作る（2026-12-22）
+
+RomRaider のJVM内では計測を `journal/<run>.rlp` へ追記・fsync するだけにし、登録・SQLite・HTTPS・計画の取得は `romlogger-app.jar` が行う。理由: RomRaider の配信スレッドと依存関係に影響を与えず、アプリやServerが止まっても記録が続く。旧TSV経路は1件の拒否で全送信が止まり、割当・取得元・定義の情報を持たない。旧 production レーンは未証明のゲートを解除しないと使えない。どちらも変更・解除しない。
+
+## D-085 — 直前の値の再配信は測定として扱わない（2026-12-22）
+
+RomRaider は壊れた応答を直前の値で置き換えて配信し、API では知らせない。log4j の `Bad Data response` を手掛かりに、その周期の1件を捨てて `gap` に数える。ログの監視を付けられないときは記録を始めない。RomRaider の文言が変わると見分けられなくなるので、版を上げるときは `docs/04_romraider_internals.md` §8 と合わせて確かめる。
+
+## D-086 — 遠隔計画は「分からないなら適用しない」（2026-12-22）
+
+既定は無効。受取りから30秒（Server の lease）を過ぎた計画、期限切れ、割当・定義・項目数・取得元が合わない計画は適用しない。適用を依頼した後に分からなくなったものは `unknown` とし、自動で再実行しない。停止の要求だけは、PCの時計がずれていても受け入れる。
+
+## D-087 — 計測中は登録し直せない（2026-12-22）
+
+計測中に別の車両で登録すると、つながっている車両の計測が新しい登録へ入る。計測を止めるまで登録を断り、許可していないECUの記録は送らずに表示する。同じ車両での再登録も同じ扱いにした（区別するには利用者の判断が要るため）。

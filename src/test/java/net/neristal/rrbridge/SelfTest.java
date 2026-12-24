@@ -30,6 +30,11 @@ public final class SelfTest {
         check("cleanField keeps comma/equals", Stream.cleanField("A/F, x=1\tz").equals("A/F, x=1 z"));
         check("cleanId replaces , and =", Stream.cleanId("P1,=2").equals("P1__2"));
 
+        // --- 製品モード: RomRaider が NaN/Inf を 0.0 にする式の見分けと、プロファイルXMLの文字 ---
+        for (String e : new String[]{"14.7/x", "100/(x+1)", "([P12:g/s]*60)/[P8:rpm]", "log(x)", "x^-1"}) check("ambiguous zero: " + e, ProductCatalog.zeroIsAmbiguous(e));
+        for (String e : new String[]{"x", "x*100/255", "32+9*(x-40)/5", "(x-128)/(2*64)", "[P12:g/s]*2", "x/ 4", null}) check("real zero: " + e, !ProductCatalog.zeroIsAmbiguous(e));
+        check("profile xml escape", ProductCatalog.escape("\u00b0C <\"&'>").equals("&#176;C &#60;&#34;&#38;&#39;&#62;"));
+
         // --- Agent 設定とプロファイル ---
         write(new File(root, "rrbridge.properties"), "switch.settleMs=99999\nspool.retentionDays=3\n");
         Agent.init(root);

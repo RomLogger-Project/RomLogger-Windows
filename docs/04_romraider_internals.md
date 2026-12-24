@@ -93,3 +93,26 @@ ChatGPT時代（2026-10-10以前）には公開GitHub `RomRaider/RomRaider` の 
   - OpenPort接続済み・ECU無応答（イグニッションOFF等）: `Error sending init: readMsg error: timeout expired waiting for 2 more message(s)`（または1 more）を約3秒周期で繰り返す。
   - 通信中のタイムアウト: `J2534Exception: readMsg error: timeout expired waiting for 51 more bytes`（`SSMLoggerConnection.sendAddressReads`）→ close → 再接続（約3秒周期）。
 - `EcuLoggerMenuBar` のToolsメニューには ECUリセット（F7）、DTC読出（F8）、Global Adjustment（F5）、学習値（F6）がある。**RRBridgeからは呼ばない。**
+
+## 8. 製品モード（W1-B）が追加で依存する箇所と、見つけた挙動 [コード調査＋合成ECUでの実行確認、2026-12-22。実車・Windowsは未確認]
+
+1.1.0（`88d9fbd`）と 1.2.0-DEC09-2026 の両方をソースからビルドし、`scripts/product/test-romraider-integration.sh` で同じ試験が通ることを確認した。
+
+| 対象（いずれも private） | 使い方 |
+| --- | --- |
+| `EcuLogger.{dataTab,graphTab,dashboardTab}{Param,Switch,External}ListTableModel` | 項目一覧と選択状態（読むだけ） |
+| `EcuLogger.ecuInit` | ECU ID |
+| `EcuLogger.{data,graph,dashboard,maf,injector,dyno}HandlerManager`、同 `TabBroker` の `id` | 項目の登録・解除の通知を受ける |
+| `QueryManagerImpl.addList` / `removeList` | 下の「取りこぼし」を防ぐ |
+| `QueryManagerImpl.pollState`（static） | `setNewQuery(true)` で読取り要求を出し直させる |
+
+1つでも見つからない版では取り付けず、記録しない（`agent.log` に理由、status は `ready=false`）。
+
+- **変換結果が NaN/Inf のとき RomRaider の変換器は 0.0 を返す**（`EcuParameterConvertorImpl.convert`、派生項目も同じ）。エージェントから元の値は見えないため、式が非有限になり得る項目（変数で割る、log、sqrt 等）の 0.0 は「値なし」として省く。本当の0も省かれる。
+- **高速ポーリング中に項目を入れ替えると、直後の周期で前の項目の応答が新しい項目へ割り当てられる。** バイト数が同じだとチェックサムでも検出できない。項目を選び直さなくても、同じ項目を別タブで選ぶだけで並び順が変わり得る。画面処理の終了を待ち、要求し直させ、そこまでの応答と次の2件を捨てる。
+- **同じ項目を外してすぐ戻すと要求されなくなる。** `updateQueryList()` が「追加→削除」の順で処理するため。ECU無応答中の切替と復帰、ECU初期化時の再読込で起き、画面では選択済みに見える。登録通知の時点で古い方の予約を消して防ぐ。
+- 「外部センサーのみ」設定では ECU 項目に前回の値が残ったまま配信されるので、その間は記録しない。
+- `com.romraider.Version` の初期化は画像を読む（AWTを起動する）。premain で触らない。
+
+- 壊れた応答の再配信: `J2534ConnectionISO9141.send`、`J2534ConnectionISO14230.send`、`SerialConnectionManager.send` は、高速ポーリング中（STATE_1）にヘッダー・長さ・チェックサムが合わないと、ERROR で `... Bad Data response: ...` を記録し、直前の応答を写して続ける。`QueryManagerImpl` はそれを新しい時刻の Response にする。製品モードは `LinkMonitor` がこの文言を見つけた周期の1件を捨てる。1.1.0 と 1.2.0-DEC09-2026 のソースで同じ文言を確認。
+- 定義ファイルは読込時（起動、ECU IDの変化、利用者の選び直し）にしか読まれない。読み直すと項目オブジェクトが作り直される。

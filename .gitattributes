@@ -6,3 +6,7 @@
 *.sha256 text eol=lf
 *.lock text eol=lf
 *.ps1 text eol=lf
+*.cmd  text eol=crlf
+packaging/README-user.txt text eol=crlf
+tests/w1/*.py text eol=lf
+scripts/product/*.py text eol=lf

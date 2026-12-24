@@ -60,6 +60,13 @@ public final class Agent {
     static final java.util.concurrent.atomic.AtomicLong switchGeneration = new java.util.concurrent.atomic.AtomicLong();
 
     public static void premain(String args, Instrumentation inst) {
+        // 製品モード（docs/design/w1_product_architecture.md）。以下のPoCの経路は一切起動しない
+        String product = System.getProperty("romlogger.data");
+        if (product != null) {
+            try { ProductAgent.start(new File(product)); }
+            catch (Throwable e) { System.err.println("RomLogger agent disabled: " + e); } // RomRaider の起動は妨げない
+            return;
+        }
         String dir = System.getProperty("rrbridge.dir");
         if (dir == null) dir = System.getProperty("user.home") + "/Documents/OpenPortWork/RRBridge";
         init(new File(dir));
