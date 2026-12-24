@@ -36,6 +36,9 @@ final class AppConfig {
     /** "true" と明示されたときだけ有効 */
     synchronized boolean remoteEnabled() { return "true".equals(p.getProperty("remote.enabled")); }
 
+    /** 計測データの gzip 圧縮。"false" と明示されたときだけ無効（有効でも、Server が対応を知らせるまでは圧縮しない） */
+    synchronized boolean gzipEnabled() { return !"false".equals(p.getProperty("gzip.enabled", "").trim()); }
+
     void setRomRaiderDir(String dir) throws IOException { set("romraider.dir", dir); }
     void setRemoteEnabled(boolean on) throws IOException { set("remote.enabled", String.valueOf(on)); }
 

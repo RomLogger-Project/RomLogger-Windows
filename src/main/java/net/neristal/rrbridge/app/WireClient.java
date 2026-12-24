@@ -11,7 +11,10 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.zip.GZIPOutputStream;
 
 /**
  * JSON over HTTPS の要求1回分。製品Serverとローカルのエージェントの両方に使う。
@@ -27,8 +30,13 @@ public final class WireClient {
         public final Map<String, Object> body;
         /** 秒。無ければ -1 */
         public final long retryAfterSec;
+        /** 応答ヘッダー Accept-Encoding に gzip があるか（この URL は gzip の本文を受け付ける。wire v1 §4.6） */
+        public final boolean acceptsGzip;
 
-        public Result(int status, Map<String, Object> body, long retryAfterSec) {
+        public Result(int status, Map<String, Object> body, long retryAfterSec) { this(status, body, retryAfterSec, false); }
+
+        Result(int status, Map<String, Object> body, long retryAfterSec, boolean acceptsGzip) {
+            this.acceptsGzip = acceptsGzip;
             this.status = status;
             this.body = body;
             this.retryAfterSec = retryAfterSec;
@@ -68,11 +76,13 @@ public final class WireClient {
         return URI.create(scheme.toLowerCase(java.util.Locale.ROOT) + "://" + host.toLowerCase(java.util.Locale.ROOT) + (u.getPort() < 0 ? "" : ":" + u.getPort()));
     }
 
-    public Result get(String path) throws IOException { return send("GET", path, null); }
-    public Result post(String path, String json) throws IOException { return send("POST", path, json); }
-    public Result put(String path, String json) throws IOException { return send("PUT", path, json); }
+    public Result get(String path) throws IOException { return send("GET", path, null, false); }
+    public Result post(String path, String json) throws IOException { return send("POST", path, json, false); }
+    /** 本文を gzip にして送る。対応を確かめた Server にだけ使う */
+    public Result postGzip(String path, String json) throws IOException { return send("POST", path, json, true); }
+    public Result put(String path, String json) throws IOException { return send("PUT", path, json, false); }
 
-    private Result send(String method, String path, String json) throws IOException {
+    private Result send(String method, String path, String json, boolean gzip) throws IOException {
         if (!path.startsWith("/") || path.startsWith("//") || path.contains("..")) throw new IllegalArgumentException("bad path");
         HttpURLConnection c = (HttpURLConnection) URI.create(origin + path).toURL().openConnection();
         c.setInstanceFollowRedirects(false);
@@ -88,6 +98,10 @@ public final class WireClient {
             if (json != null) {
                 byte[] b = json.getBytes(StandardCharsets.UTF_8);
                 c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                if (gzip) {
+                    b = gzip(b);
+                    c.setRequestProperty("Content-Encoding", "gzip");
+                }
                 c.setDoOutput(true);
                 c.setFixedLengthStreamingMode(b.length);
                 OutputStream o = c.getOutputStream();
@@ -98,13 +112,30 @@ public final class WireClient {
             String text = read(status >= 400 ? c.getErrorStream() : c.getInputStream());
             Map<String, Object> body;
             try { body = Json.parseObject(text); } catch (IllegalArgumentException notJson) { body = Collections.<String, Object>emptyMap(); }
-            return new Result(status, body, retryAfter(c.getHeaderField("Retry-After")));
+            return new Result(status, body, retryAfter(c.getHeaderField("Retry-After")), listsGzip(c.getHeaderFields()));
         } catch (HttpRetryException e) {
             // 固定長送信中の401/407はJDKが応答でなくこの例外にする。通信断と混同しない
             return new Result(e.responseCode(), Collections.<String, Object>emptyMap(), -1);
         } finally {
             c.disconnect();
         }
+    }
+
+    private static byte[] gzip(byte[] b) throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream(b.length / 4 + 64);
+        GZIPOutputStream z = new GZIPOutputStream(o);
+        try { z.write(b); } finally { z.close(); }
+        return o.toByteArray();
+    }
+
+    /** カンマ区切りの一覧（複数行に分かれていてもよい）。大文字小文字は区別せず、q=0 は「受け付けない」 */
+    static boolean listsGzip(Map<String, List<String>> headers) {
+        for (Map.Entry<String, List<String>> h : headers.entrySet())
+            if ("Accept-Encoding".equalsIgnoreCase(h.getKey()))
+                for (String line : h.getValue())
+                    for (String item : line.split(","))
+                        if (item.trim().toLowerCase(Locale.ROOT).matches("gzip(\\s*;(?!\\s*q=0(\\.0*)?\\s*$).*)?")) return true;
+        return false;
     }
 
     private static long retryAfter(String v) {

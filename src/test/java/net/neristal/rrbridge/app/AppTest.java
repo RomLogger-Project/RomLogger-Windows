@@ -81,6 +81,7 @@ public final class AppTest {
         if (args.length == 3 && args[0].equals("child-import")) { childImport(args[1], args[2]); return; }
         text();
         ackLossAndMismatch();
+        gzip();
         haltAndBackoff();
         poison();
         blanketRefusal();
@@ -141,6 +142,112 @@ public final class AppTest {
             r.drain();
             check("その後正常に確定しエラー表示も消える", r.box.totals().unsent == 0 && r.link.errors().isEmpty() && r.link.connected());
         }
+    }
+
+    /** 未送信 n 件を入れ、Serverがgzipに対応している（true）かどうかを決めた1構成 */
+    static Rig gzipRig(int n, boolean supported) throws Exception {
+        Rig r = new Rig();
+        if (supported) { r.server.accepts = "gzip"; r.server.gzipRefusal = 0; }
+        new Journal(r.b, "2026-12-22T10:00:00.000Z", "synthetic", "-").add(n);
+        importAll(r.importer, false, null);
+        return r;
+    }
+
+    static boolean complete(Rig r, int n) throws Exception {
+        Outbox.Totals t = r.box.totals();
+        return r.server.records.size() == n && r.server.duplicates == 0 && t.unsent == 0 && t.acked == n && t.quarantined == 0 && r.link.errors().isEmpty();
+    }
+
+    static void gzip() throws Exception {
+        String[] yes = {"gzip", "GZIP", "br, gzip", "gzip;q=0.5"}, no = {"", "br", "gzip;q=0", "gzip; q=0.0", "xgzip"};
+        for (String v : yes) check("対応の印を読む: " + v, WireClient.listsGzip(java.util.Collections.singletonMap("accept-encoding", java.util.Arrays.asList(v))));
+        for (String v : no) check("対応の印とみなさない: '" + v + "'", !WireClient.listsGzip(java.util.Collections.singletonMap("Accept-Encoding", java.util.Arrays.asList(v))));
+
+        try (Rig r = gzipRig(300, false)) {
+            r.drain();
+            check("対応前のServerには圧縮しない", r.server.encodings.equals(java.util.Arrays.asList("-", "-", "-")) && complete(r, 300));
+        }
+        try (Rig r = gzipRig(300, true)) {
+            r.drain();
+            check("最初は非圧縮、対応の印を見てから圧縮", r.server.encodings.equals(java.util.Arrays.asList("-", "gzip", "gzip")) && complete(r, 300));
+            check("圧縮すると転送量は半分未満", r.server.wireSizes.get(1) * 2 < r.server.wireSizes.get(0));
+        }
+        try (Rig r = gzipRig(300, true)) {
+            r.delivery.gzipAllowed = false;
+            r.drain();
+            check("設定で無効なら対応Serverにも圧縮しない", r.server.encodings.equals(java.util.Arrays.asList("-", "-", "-")) && complete(r, 300));
+        }
+        try (Rig r = gzipRig(640, true)) {
+            r.delivery.step(); // 定義
+            r.delivery.step(); // 非圧縮で対応を知る
+            r.server.accepts = null; // 圧縮は受け付けるが、通知は止めた
+            r.delivery.step();
+            r.delivery.step();
+            r.server.accepts = "gzip";
+            r.drain();
+            check("200でも印が無くなれば次から非圧縮、戻れば再び圧縮", r.server.encodings.equals(java.util.Arrays.asList("-", "gzip", "-", "-", "gzip")) && complete(r, 640));
+        }
+        for (int status : new int[] {401, 403, 426, 429}) try (Rig r = gzipRig(384, true)) {
+            r.delivery.step();
+            r.delivery.step();
+            r.server.accepts = null; // 印の無い応答。中継機器のものかもしれない
+            r.server.fault = (s, p, b, x) -> status;
+            r.delivery.step();
+            check("印の無い " + status + " では送り直さず、未送信のまま持つ", r.server.encodings.equals(java.util.Arrays.asList("-", "gzip")) && r.box.totals().unsent == 256 && r.box.totals().quarantined == 0);
+            if (status == 401) continue; // 送信が止まる
+            r.server.fault = null;
+            r.server.accepts = "gzip";
+            r.drain();
+            check("印の無い " + status + " のあとは非圧縮に戻る", r.server.encodings.equals(java.util.Arrays.asList("-", "gzip", "-", "gzip")) && complete(r, 384));
+        }
+        for (int status : new int[] {400, 413, 415, 422}) for (String code : new String[] {null, "INVALID_REQUEST"}) try (Rig r = gzipRig(384, true)) {
+            r.delivery.step(); // 定義
+            r.delivery.step(); // 非圧縮で対応を知る
+            r.server.accepts = null;
+            r.server.gzipRefusal = status;
+            r.server.gzipRefusalCode = code;
+            r.drain();
+            check("対応前へ戻ったServerの " + status + " " + code + " では分割・隔離せず非圧縮で送り直す",
+                    r.server.encodings.equals(java.util.Arrays.asList("-", "gzip", "-", "-")) && complete(r, 384));
+        }
+        for (Object[] c : new Object[][] {{400, "INVALID_CONTENT_ENCODING"}, {415, "UNSUPPORTED_CONTENT_ENCODING"}}) try (Rig r = gzipRig(384, true)) {
+            r.server.gzipRefusal = (Integer) c[0];
+            r.server.gzipRefusalCode = (String) c[1];
+            r.drain();
+            check(c[1] + " のあとは再起動まで圧縮しない", r.server.encodings.equals(java.util.Arrays.asList("-", "gzip", "-", "-")) && complete(r, 384));
+        }
+        try (Rig r = gzipRig(1000, true)) {
+            r.server.gzipRefusal = 400; // 応答には印があるのに、圧縮した要求だけ印の無い応答で断られる
+            r.server.fault = (s, p, b, x) -> { x.getResponseHeaders().set("Accept-Encoding", "gzip"); return null; };
+            r.server.accepts = null;
+            r.drain();
+            check("印の無い拒否が3回続いたら圧縮をやめる", java.util.Collections.frequency(r.server.encodings, "gzip") == 3 && complete(r, 1000));
+        }
+        try (Rig r = gzipRig(200, true)) {
+            r.delivery.step();
+            r.delivery.step();
+            String bad = r.box.text("SELECT record_id FROM records WHERE state=0 ORDER BY id LIMIT 1 OFFSET 7");
+            r.server.poison.add(bad);
+            r.drain();
+            check("印のある422は従来どおり問題の1件だけ隔離し、圧縮を続ける", r.server.records.size() == 199 && !r.server.records.containsKey(bad)
+                    && r.box.totals().quarantined == 1 && r.box.totals().unsent == 0 && !r.server.encodings.subList(1, r.server.encodings.size()).contains("-"));
+        }
+        try (Rig r = gzipRig(300, true)) {
+            r.delivery.step();
+            r.delivery.step();
+            r.server.fault = (s, p, b, x) -> { s.commit(b); return 0; };
+            check("圧縮中のACK喪失は未送信のまま待つ", r.delivery.step() == 2000 && r.box.totals().unsent == 172);
+            r.server.fault = (s, p, b, x) -> 503;
+            check("503でも圧縮の状態は変えない", r.delivery.step() > 0 && r.box.totals().unsent == 172);
+            r.server.fault = null;
+            r.drain();
+            check("再送しても原本は増えず、圧縮のまま", r.server.duplicates == 128 && r.server.records.size() == 300 && r.box.totals().unsent == 0
+                    && r.server.encodings.equals(java.util.Arrays.asList("-", "gzip", "gzip", "gzip", "gzip")));
+        }
+        File data = temp();
+        check("設定が無ければ有効", new AppConfig(new AppPaths(data)).gzipEnabled());
+        Files.write(new AppPaths(data).config.toPath(), "gzip.enabled=false\n".getBytes(StandardCharsets.US_ASCII));
+        check("設定で無効にできる", !new AppConfig(new AppPaths(data)).gzipEnabled());
     }
 
     static void haltAndBackoff() throws Exception {

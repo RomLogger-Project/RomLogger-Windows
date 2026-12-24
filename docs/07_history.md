@@ -446,3 +446,13 @@ Actual child parent replacement caused the prior stager to write a competing emp
 - 合成環境には Cloudflare が無く、W1 の試験では見つからなかった。アプリに固有の User-Agent を付け、試験用の偽Serverも、それ以外の名乗りを 403 にした。
 - Server側の以前の記録には「`Java` は通る」とあるが、現在は Java 8 の標準の名乗りが拒否される。
 - 修正版 `d349303` で登録に成功し、合成データ102件（観測100、イベント2）が欠落・重複なく `synthetic` として本番Serverに入ったことを、Server側でも照合した。
+
+## 2026-12-23 計測データの gzip 圧縮（Issue #122、Server #148）
+
+- 手元で確認: 対応前の Server（`37c44d1`）は gzip の本文に `400 {"detail":"There was an error parsing the body"}`（`error.code` なし）を返す。
+- 試算: 2026-09-21 の実車CSV 8本（8〜19項目、2.6〜8.0Hz）を送信形式に組み直し、gzip level 6 で圧縮した。本文の大きさは1秒ごとの送信で17〜23%、2秒ごとで13〜16%、128件ずつで7〜9%。HTTPヘッダーとTLSは含まない。実際の送信を測った値ではない。
+- 手元の結合（loopback、PostgreSQL 16、合成2048件、Server `936a1dc` = 未マージの PR #170）: 対応前 → 対応 → 対応前へ戻す → 対応 → 本文の破損1回、の順に同じアプリで送り、欠落・重複・隔離なし。保存された内容は原本と一致。128件の要求は約40.9KBから約4.7KB（1項目の合成データなので、実データより縮みやすい）。
+- 未確認: Cloudflare 経由、X270 の Java 8 での負荷、実際の通信量。
+- 追加（同日、Server側からの依頼）: 応答に印が無くなったら 200 でも非圧縮へ戻すようにした。Server の PR #170 が `main` へ統合されたので（`0b11551`）、CI の通し試験の Server をこの版へ上げ、圧縮した送信が実際に使われたことも確かめるようにした。
+- 取り決めの改訂（wire v1.4.1、Server PR #172、`cfca42d`、未マージ）と照合し、実装の変更は不要だった。手元の結合に通知停止（`ROMLOGGER_ANNOUNCE_GZIP=false`）と再開を加え、合成2816件で欠落・重複・隔離なし。停止後は1回だけ圧縮で届き、次から非圧縮になった。
+- Server の gzip 対応（wire v1.4.1）が 2026-12-23 15:23 JST に本番へ反映された（`38b9dcc`、Server側の報告）。CI の通し試験をこの版へ上げた。Cloudflare 経由では、圧縮した要求に 401 と `accept-encoding: gzip` が返ることを Server側が確認。登録済みの端末からの圧縮送信と実際の通信量は未確認。

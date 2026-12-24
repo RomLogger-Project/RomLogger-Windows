@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import net.neristal.rrbridge.common.Json;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,6 +19,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
+import java.util.zip.GZIPInputStream;
 
 /** 製品Serverと同じ全件確定・冪等・エラー形式だけを真似るループバックServer（合成データ専用）。 */
 final class FakeServer implements AutoCloseable {
@@ -28,6 +30,14 @@ final class FakeServer implements AutoCloseable {
     final List<String> requests = new CopyOnWriteArrayList<String>(), bodies = new CopyOnWriteArrayList<String>(), auth = new CopyOnWriteArrayList<String>();
     final List<String> order = new CopyOnWriteArrayList<String>();
     final Set<String> poison = ConcurrentHashMap.newKeySet();
+    /** 計測データの要求ごとの Content-Encoding（無ければ "-"）と、受け取った本文の長さ */
+    final List<String> encodings = new CopyOnWriteArrayList<String>();
+    final List<Integer> wireSizes = new CopyOnWriteArrayList<Integer>();
+    /** 計測データの応答に付ける Accept-Encoding。null = 付けない（gzip に対応する前の Server） */
+    volatile String accepts;
+    /** gzip の本文を断るときの応答。0 = 受け付ける */
+    volatile int gzipRefusal = 400;
+    volatile String gzipRefusalCode;
     volatile long inserted, duplicates;
     volatile Fault fault;
     volatile String enrollmentBody;
@@ -45,12 +55,22 @@ final class FakeServer implements AutoCloseable {
 
     private synchronized void handle(HttpExchange x) throws IOException {
         try {
-            String path = x.getRequestURI().getPath(), text = read(x.getRequestBody());
+            String path = x.getRequestURI().getPath(), encoding = x.getRequestHeaders().getFirst("Content-Encoding");
+            byte[] raw = bytes(x.getRequestBody());
+            if (path.endsWith("/telemetry/batches")) { encodings.add(encoding == null ? "-" : encoding); wireSizes.add(raw.length); }
+            if (accepts != null && path.endsWith("/telemetry/batches")) x.getResponseHeaders().set("Accept-Encoding", accepts);
+            boolean unreadable = encoding != null && gzipRefusal != 0;
+            String text = new String(encoding == null || unreadable ? raw : bytes(new GZIPInputStream(new ByteArrayInputStream(raw))), StandardCharsets.UTF_8);
             requests.add(x.getRequestMethod() + " " + path);
             bodies.add(text);
             String ua = String.valueOf(x.getRequestHeaders().getFirst("User-Agent"));
             if (!ua.equals("RomLogger-Windows/" + AppPaths.VERSION)) { x.sendResponseHeaders(403, -1); x.close(); return; } // 本番の手前の Cloudflare は Java 標準の名乗りを拒否する
             auth.add(String.valueOf(x.getRequestHeaders().getFirst("Authorization")));
+            if (unreadable) {
+                if (gzipRefusalCode == null) send(x, gzipRefusal, "{\"detail\":\"There was an error parsing the body\"}"); // 2026-12-23 時点の製品Serverの応答
+                else error(x, gzipRefusal, gzipRefusalCode);
+                return;
+            }
             Map<String, Object> body = text.isEmpty() ? null : Json.parseObject(text);
             Fault f = fault;
             Integer faulted = f == null ? null : f.apply(this, path, body, x);
@@ -106,11 +126,13 @@ final class FakeServer implements AutoCloseable {
         x.getResponseBody().write(b);
     }
 
-    static String read(InputStream in) throws IOException {
+    static String read(InputStream in) throws IOException { return new String(bytes(in), StandardCharsets.UTF_8); }
+
+    static byte[] bytes(InputStream in) throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
-        return new String(b.toByteArray(), StandardCharsets.UTF_8);
+        return b.toByteArray();
     }
 
     int count(String part) { int n = 0; for (String r : requests) if (r.contains(part)) n++; return n; }

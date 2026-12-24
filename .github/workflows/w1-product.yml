@@ -10,7 +10,7 @@ concurrency:
 env:
   # Test-only sources, pinned. Change them only to reviewed commits.
   ROMRAIDER_SHA: 88d9fbd405d7bbece915e2f5860d10aa644c3850   # tag 1.1.0-NOV26-2025
-  SERVER_SHA: 98c9f87f527c0ca5aede7caae4c3dcfad3a493c8
+  SERVER_SHA: 38b9dccee5321bfc507b9bb238881005ecbf3f2a
 jobs:
   linux:
     name: Tests, RomRaider integration and real Server E2E

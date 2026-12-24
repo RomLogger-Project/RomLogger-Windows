@@ -24,6 +24,13 @@ final class Delivery {
     private int failures, turn;
     /** 同じものを何回続けて拒否されたら隔離するか。Server側の一時的な不具合で全件を隔離しないため */
     int patience = 10;
+    /** 続けてこの回数、対応の印の無い応答で圧縮を断られたら、再起動まで圧縮しない（毎回2度送ることになるため） */
+    private static final int GZIP_PATIENCE = 3;
+    /** 圧縮してよいか。設定で無効にしたときと、圧縮した本文を Server が読めなかったときは false */
+    boolean gzipAllowed = true;
+    /** 直近の応答（通信断と 5xx を除く）で Server が対応を知らせたか。非圧縮から始める（wire v1 §4.6） */
+    private boolean gzip;
+    private int gzipRefused;
     LongSupplier clock = () -> System.nanoTime() / 1000000;
     /** 拒否が続いている run。待っている間はほかの run を先に送る */
     private final Map<String, Refusal> refusals = new HashMap<String, Refusal>();
@@ -123,14 +130,37 @@ final class Delivery {
         else throw link.failure("delivery", r);
     }
 
+    /**
+     * 圧縮が原因で断られたか。記録の拒否（分割・隔離）より先に判定する。
+     * 対応の印が無い応答は、対応前の版へ戻った Server か中継機器のもの。
+     */
+    private boolean gzipRefused(WireClient.Result r) {
+        if (r.acceptsGzip) {
+            if (r.status != 415 && !(r.status == 400 && r.errorCode().equals("INVALID_CONTENT_ENCODING"))) return false;
+            gzipAllowed = false;
+        } else {
+            if (r.status != 400 && r.status != 413 && r.status != 415 && r.status != 422) return false;
+            if (++gzipRefused >= GZIP_PATIENCE) gzipAllowed = false;
+        }
+        gzip = false;
+        return true;
+    }
+
     /** 200 を返すのは ACK が一致して確定済みのときだけ */
     private WireClient.Result post(String run, List<Outbox.Rec> list) throws Exception {
         String batch = UUID.randomUUID().toString();
         StringBuilder b = new StringBuilder("{\"protocol_version\":1,\"batch_id\":\"").append(batch).append("\",\"device_id\":\"").append(binding.deviceId)
                 .append("\",\"vehicle_id\":\"").append(binding.vehicleId).append("\",\"run_id\":\"").append(run).append("\",\"records\":[");
         for (int i = 0; i < list.size(); i++) b.append(i == 0 ? "" : ",").append(list.get(i).body); // 原本の文字列をそのまま送る
+        String path = "/api/agent/v1/telemetry/batches", json = b.append("]}").toString();
         WireClient.Result r;
-        try { r = server.post("/api/agent/v1/telemetry/batches", b.append("]}").toString()); } catch (IOException e) { throw link.failure(e); }
+        try {
+            boolean zipped = gzip && gzipAllowed;
+            r = zipped ? server.postGzip(path, json) : server.post(path, json);
+            if (zipped && gzipRefused(r)) r = server.post(path, json); // 何も保存されていないので、同じ内容を1回だけ送り直す
+            else if (zipped && r.status == 200) gzipRefused = 0;
+            if (r.status < 500) gzip = r.acceptsGzip; // 印が無くなったら、200 でも次から非圧縮へ戻す
+        } catch (IOException e) { throw link.failure(e); }
         if (r.status != 200) return r;
         Long count = Json.integer(r.body, "record_count"), inserted = Json.integer(r.body, "inserted_count"), dup = Json.integer(r.body, "duplicate_count");
         if (!"committed".equals(Json.str(r.body, "status")) || !batch.equals(Json.str(r.body, "batch_id"))
