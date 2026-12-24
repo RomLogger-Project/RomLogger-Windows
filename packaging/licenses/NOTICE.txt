@@ -3,10 +3,11 @@ RomLogger for Windows - licences
 1. rrbridge.jar, romlogger-app.jar (this project)
    Source: https://github.com/zawa356/RomRaider_agent at the commit in BUILD-INFO.txt.
    Build: scripts/product/package.sh in that repository.
+   Copyright (C) 2026 zawa356. Licensed under the GNU GPL, version 2 or (at your option)
+   any later version (GPL-2.0-or-later): GPL-2.0.txt.
    rrbridge.jar is loaded into the RomRaider process and calls its classes. RomRaider is
-   distributed under the GNU GPL, version 2 or (at your option) any later version. When you
-   redistribute rrbridge.jar, treat it as covered by the GPL: pass on GPL-2.0.txt and this
-   file, and make the complete corresponding source of that commit available.
+   distributed under the same terms. When you redistribute these jars, pass on GPL-2.0.txt
+   and this file, and make the complete corresponding source of that commit available.
    There is no warranty (GPL-2.0.txt, sections 11 and 12).
 
 2. sqlite-jdbc.jar (org.xerial:sqlite-jdbc, unmodified, https://github.com/xerial/sqlite-jdbc)

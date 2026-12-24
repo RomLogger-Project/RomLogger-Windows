@@ -109,10 +109,10 @@ python -m product_v1.credentials revoke --device-id <device_id>
 
 既定は無効です。使うには、アプリのチェックに加えてServer側で計画の配送と端末を許可する必要があり、どちらも通常は無効です。実車で試すときは、所有者の許可のもとで Server の[停車受入手順](https://github.com/zawa356/RomRaiderServer/blob/main/docs/ops/m3_field_acceptance_remote_plan.md)に従います（W2）。
 
-## 9. 配布とライセンス（所有者の判断が必要）
+## 9. 配布とライセンス
 
 - `rrbridge.jar` は GPL（第2版またはそれ以降）の RomRaider と同じプロセスで動き、そのクラスを使います。人へ渡すときは GPL として扱い、ライセンス文と、そのZIPを作ったコミットの全ソースを入手できるようにします。ZIPには GPL 文、`NOTICE.txt`、ソースの場所とコミットを入れてあります。
-- **このリポジトリには `LICENSE` がまだありません。** 自分のPCだけで使うなら急ぎませんが、公開・配布の前に、所有者がライセンス（GPL-2.0-or-later を推奨）を決めて追加してください。
+- このリポジトリは GPL-2.0-or-later です（[LICENSE](../../LICENSE)）。`romlogger-app.jar` も同じです。
 - 配布したコミットは、ソースを求められる間、削除や非公開化をしないでください。
 - `sqlite-jdbc.jar` は Apache-2.0 と BSD（2条項）です。jar内の原文をZIPへ写しています。RomRaider とは別のプロセスでだけ使います。
 - RomRaider、Java、OpenPortドライバー、定義XMLは入れていません。

@@ -70,7 +70,7 @@
 - LLMの提案をそのままロガーに適用しない。Supervisor（未実装）が項目数上限・定義整合性・安全条件を検査してから適用する前提。
 - **RomRaider本体（`C:\Program Files (x86)\RomRaider` 以下）は変更しない。** 書き込み権限もない（検証で `Permission denied` を確認済み）。
 - 認証情報（`sink.properties` の token など）をコミットしない。`.gitignore` 済み。
-- RomRaiderはGPL v2。このエージェントは同じJVM内で動くため、公開・配布する場合はライセンスを確認する（現在リポジトリはprivate）。
+- RomRaiderはGPL（第2版またはそれ以降）。このエージェントは同じJVM内で動くため、このリポジトリも GPL-2.0-or-later とする（`LICENSE`、D-089）。GPLと両立しないコードを取り込まない。
 
 ---
 

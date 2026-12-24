@@ -234,4 +234,12 @@ E  session  segment  epoch_ms  text                   イベント（ロギン�
 - RomRaider の private フィールドにリフレクションでアクセスしています。RomRaider のバージョンが変わると動かなくなる可能性があります。
 - CSVの列順はプロファイルの記載順と一致しません（同じプロファイルでも直前の状態で変わる）。列名で扱ってください。
 - RomRaider の設定でCSV記録がデフォッガースイッチ（S20）に連動しています。RRBridgeの制御と競合するかは未検証です。
-- RomRaider は GPL v2 で公開されています。このエージェントは同じJVM内で動作するため、公開・配布する場合はライセンスの扱いを確認してください（現在リポジトリは private）。
+- RomRaider は GPL（第2版またはそれ以降）で公開されています。このエージェントは同じJVM内で動作し、そのクラスを使うため、同じ条件にしています（§10）。
+
+## 10. ライセンス
+
+このリポジトリのコードと文書は GNU General Public License の第2版、またはそれ以降の版（GPL-2.0-or-later）です。全文は [LICENSE](LICENSE) にあります。無保証です。
+
+Copyright (C) 2026 zawa356
+
+依存ライブラリはそれぞれのライセンスに従います。RomRaider 本体、Java、OpenPort ドライバー、定義XMLは含まれておらず、このライセンスの対象ではありません。配布ZIPの内訳は [NOTICE.txt](packaging/licenses/NOTICE.txt) を参照してください。
