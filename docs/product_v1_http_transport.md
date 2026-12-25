@@ -1,8 +1,8 @@
 # 製品版 Agent–Server v1 HTTP送信実装（Phase 2.1-B）
 
 この文書は**製品版の実装状況**を説明する。通信契約の正本は
-[Server–Agent wire v1](https://github.com/zawa356/RomRaiderServer/blob/main/docs/interfaces/server_agent_wire_v1.md)、
-OpenAPI正本は[こちら](https://github.com/zawa356/RomRaiderServer/blob/main/docs/interfaces/agent_api_v1.openapi.json)。
+[Server–Agent wire v1](https://github.com/RomLogger-Project/RomLogger-Server/blob/main/docs/interfaces/server_agent_wire_v1.md)、
+OpenAPI正本は[こちら](https://github.com/RomLogger-Project/RomLogger-Server/blob/main/docs/interfaces/agent_api_v1.openapi.json)。
 
 ## 責務と適用範囲
 

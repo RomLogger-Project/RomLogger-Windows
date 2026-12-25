@@ -1,6 +1,6 @@
 # RomLogger 製品版 Windows Agent 実装台帳
 
-**正本:** サーバー全体の[実装進捗](https://github.com/zawa356/RomRaiderServer/blob/main/docs/implementation_progress.md)と[製品設計](https://github.com/zawa356/RomRaiderServer/blob/main/docs/agent_detailed_design.md)。本台帳はこのリポジトリのAgent実装差分・CI・残課題を追跡する。
+**正本:** サーバー全体の[実装進捗](https://github.com/RomLogger-Project/RomLogger-Server/blob/main/docs/implementation_progress.md)と[製品設計](https://github.com/RomLogger-Project/RomLogger-Server/blob/main/docs/agent_detailed_design.md)。本台帳はこのリポジトリのAgent実装差分・CI・残課題を追跡する。
 
 ## 運用規約
 

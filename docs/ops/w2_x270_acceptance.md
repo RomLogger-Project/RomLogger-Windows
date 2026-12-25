@@ -22,7 +22,7 @@
 - [ ] X270 への導入
 - [ ] 停車中の実ECU読取
 - [ ] 接続先の Server（まず隔離したServer。本番は別に許可）
-- [ ] 段階6だけ: 遠隔の計測変更。Server の[停車受入手順](https://github.com/zawa356/RomRaiderServer/blob/main/docs/ops/m3_field_acceptance_remote_plan.md)に従い、許可した端末1台だけに、受入の間だけ計画の配送を有効にする（画面やCLIでは「simulated」と表示されるが、Server側の手順書では「計画配送を許可した端末」という意味）
+- [ ] 段階6だけ: 遠隔の計測変更。Server の[停車受入手順](https://github.com/RomLogger-Project/RomLogger-Server/blob/main/docs/ops/m3_field_acceptance_remote_plan.md)に従い、許可した端末1台だけに、受入の間だけ計画の配送を有効にする（画面やCLIでは「simulated」と表示されるが、Server側の手順書では「計画配送を許可した端末」という意味）
 
 使うZIPの名前、SHA256、`BUILD-INFO.txt` のコミットを控えます。
 
