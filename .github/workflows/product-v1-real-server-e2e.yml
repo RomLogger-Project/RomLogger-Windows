@@ -38,7 +38,7 @@ jobs:
     # The Server commit is pinned to the approved main verified on 2026-10-21; change SERVER_SHA only to a reviewed Server
     # commit (procedure: docs/handoff/public_ci_recovery_2026-10-21.md).
     env:
-      SERVER_REPOSITORY: zawa356/RomRaiderServer
+      SERVER_REPOSITORY: RomLogger-Project/RomLogger-Server
       SERVER_SHA: d8c7a2f3b96ba278d269074dc40cca7741b4155b
       DATABASE_URL: postgresql://romlogger:ci_disposable_agent_e2e@127.0.0.1:5432/romlogger_agent_e2e
     services:

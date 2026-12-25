@@ -107,7 +107,7 @@ python -m product_v1.credentials revoke --device-id <device_id>
 
 ## 8. 遠隔の計測変更
 
-既定は無効です。使うには、アプリのチェックに加えてServer側で計画の配送と端末を許可する必要があり、どちらも通常は無効です。実車で試すときは、所有者の許可のもとで Server の[停車受入手順](https://github.com/zawa356/RomRaiderServer/blob/main/docs/ops/m3_field_acceptance_remote_plan.md)に従います（W2）。
+既定は無効です。使うには、アプリのチェックに加えてServer側で計画の配送と端末を許可する必要があり、どちらも通常は無効です。実車で試すときは、所有者の許可のもとで Server の[停車受入手順](https://github.com/RomLogger-Project/RomLogger-Server/blob/main/docs/ops/m3_field_acceptance_remote_plan.md)に従います（W2）。
 
 ## 9. 配布とライセンス（所有者の判断が必要）
 

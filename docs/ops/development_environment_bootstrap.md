@@ -84,9 +84,9 @@ Verified 2026-10-19 JST (Phase V provenance hardening). This document contains p
 
 ## First three sources
 
-1. [This bootstrap](https://github.com/RomLogger-Project/RomRaider_agent/blob/main/docs/ops/development_environment_bootstrap.md)
+1. [This bootstrap](https://github.com/RomLogger-Project/RomLogger-Windows/blob/main/docs/ops/development_environment_bootstrap.md)
 2. [Phase V report](../handoff/phase5_report.md) / [append-only worklog](../handoff/phase5_worklog.md) / [exact-head validation evidence](../handoff/phase5_validation_evidence.md) / [deferred P2 designs](../handoff/phase5_followups.md). Phase IV report/review are historical context, not proof of Phase V validation.
-3. [Agent progress](../product_v1_implementation_progress.md) and [Server progress](https://github.com/zawa356/RomRaiderServer/blob/main/docs/implementation_progress.md)
+3. [Agent progress](../product_v1_implementation_progress.md) and [Server progress](https://github.com/RomLogger-Project/RomLogger-Server/blob/main/docs/implementation_progress.md)
 
 Phase IV PRs #75–#79 and Server #61 were already merged before Phase V. Agent main at Phase V start was4f80c5e, Serverd8c7a2f. Phase V is saved in PR80/branch phase5/provenance-hardening; check its current state instead of remerging old PRs. Each PR has a pre-merge review comment. Phase III documents ([report](../handoff/codex_phase3_report.md)) are history.
 

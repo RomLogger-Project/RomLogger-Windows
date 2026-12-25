@@ -113,7 +113,7 @@ public final class RemotePlanClient implements AutoCloseable {
 ## 7. 共通の決まり
 
 - Java 8 API のみ、`--release 8`。追加依存は sqlite-jdbc 3.46.1.3（pin済み）だけ。RomRaider の jar は再配布しない。
-- Server の計画配送は `plan_delivery_mode='simulated'` の端末と有効化フラグが必要（Server の仕様。名前は「模擬」だが、[停車受入手順](https://github.com/zawa356/RomRaiderServer/blob/main/docs/ops/m3_field_acceptance_remote_plan.md)では「配送を許可した端末」の意味）。アプリ側も既定OFF。両方の有効化は W2 で所有者が行う。
+- Server の計画配送は `plan_delivery_mode='simulated'` の端末と有効化フラグが必要（Server の仕様。名前は「模擬」だが、[停車受入手順](https://github.com/RomLogger-Project/RomLogger-Server/blob/main/docs/ops/m3_field_acceptance_remote_plan.md)では「配送を許可した端末」の意味）。アプリ側も既定OFF。両方の有効化は W2 で所有者が行う。
 - 遠隔計画は claim から30秒（Server の lease）以内に適用を始められなければ `rejected` `lease_expired_before_apply`。承認の取消しは lease 中の要求に届かないため。30秒以内の取消しは端末では分からない。
 - 適用依頼の前にアプリが終わった計画は `rejected` `interrupted_before_apply`（何も変えていない）。依頼後に分からなくなったものは `unknown` とし、自動で再実行しない。
 - 計測中（logging）の再登録は断る。アプリが状態を取得できず通してしまっても、エージェントは計測を始め直すまで別の車両へ記録しない（`vehicle_changed`）。

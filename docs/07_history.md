@@ -4,6 +4,11 @@
 
 ---
 
+## 2026-12-25：3リポジトリの名前を RomLogger に統一
+
+- ユーザーの決定で、このリポジトリを `RomRaider_agent` から `RomLogger-Windows` に改名した。同じ日に Server（`zawa356/RomRaiderServer`）を `RomLogger-Project/RomLogger-Server` へ、Android（`zawa356/RomLogger_AndroidApp`）を `RomLogger-Project/RomLogger-Android` へ移管・改名した（Ubuntu Lab の gh）。
+- CI の Server の取得先、配布物に入る URL、今も使う文書のリンクを新しい所有者と名前に直した。固定しているコミットは変えていない。過去の記録と、`integrated_readiness_v1.schema.json` の `$id` などの識別子はそのまま。`rrbridge.jar` や Java パッケージの名前も変えていない。
+
 ## 2026-12-25：リポジトリを組織へ移管
 
 - ユーザーの依頼で `zawa356/RomRaider_agent` を `RomLogger-Project/RomRaider_agent` へ移した（Ubuntu Lab の gh、GitHub の transfer API）。リポジトリID、公開設定、`main`（`7186360`）、22ブランチ、open の PR 3件と Issue 12件は移管の前後で一致。旧URLからの `git ls-remote` も同じ SHA を返した。
