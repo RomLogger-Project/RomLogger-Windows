@@ -1,8 +1,8 @@
 # Phase VIII report — product-integration preparation (Claude Code, 2026-10-20)
 
-Fresh-session reading order: [Bootstrap (Phase VII top)](https://github.com/zawa356/RomRaider_agent/blob/phase7/adversarial/docs/ops/development_environment_bootstrap.md)
-→ [Phase VII report](https://github.com/zawa356/RomRaider_agent/blob/phase7/adversarial/docs/handoff/phase7_report.md)
-→ [Phase VII review closure report](https://github.com/zawa356/RomRaider_agent/blob/phase7/review-closure/docs/handoff/phase7_review_closure_report.md)
+Fresh-session reading order: [Bootstrap (Phase VII top)](https://github.com/zawa356/RomRaider_agent/blob/71f72c58c240efe5df118f7e1c8c5015d472fc8c/docs/ops/development_environment_bootstrap.md)
+→ [Phase VII report](https://github.com/zawa356/RomRaider_agent/blob/71f72c58c240efe5df118f7e1c8c5015d472fc8c/docs/handoff/phase7_report.md)
+→ [Phase VII review closure report](https://github.com/zawa356/RomRaider_agent/blob/ae5ff53a4ed2ebf531546eade4b77d0cdcf513c1/docs/handoff/phase7_review_closure_report.md)
 → this report → [Phase VIII worklog](phase8_worklog.md) (exact-head results at the end)
 → specs: [RLDI1](../interfaces/distribution_inventory_v1.md), [RLIR1 schema](../interfaces/integrated_readiness_v1.schema.json),
 [RLMS1](../interfaces/offline_multi_session_v1.md), [Windows reader design](../design/windows_product_reader_v1_design.md).

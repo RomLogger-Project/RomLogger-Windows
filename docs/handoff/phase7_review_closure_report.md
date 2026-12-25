@@ -1,9 +1,9 @@
 # Phase VII review closure report (Claude Code, 2026-10-20)
 
-Entry for a fresh session: [Bootstrap (Phase VII top branch)](https://github.com/zawa356/RomRaider_agent/blob/phase7/adversarial/docs/ops/development_environment_bootstrap.md)
-→ [Phase VII report](https://github.com/zawa356/RomRaider_agent/blob/phase7/adversarial/docs/handoff/phase7_report.md)
-→ [Phase VII evidence](https://github.com/zawa356/RomRaider_agent/blob/phase7/adversarial/docs/handoff/phase7_validation_evidence.md)
-→ this report → [closure evidence](phase7_review_closure_evidence.md) → [Phase VIII worklog](https://github.com/zawa356/RomRaider_agent/blob/phase8/multi-session/docs/handoff/phase8_worklog.md).
+Entry for a fresh session: [Bootstrap (Phase VII top branch)](https://github.com/zawa356/RomRaider_agent/blob/71f72c58c240efe5df118f7e1c8c5015d472fc8c/docs/ops/development_environment_bootstrap.md)
+→ [Phase VII report](https://github.com/zawa356/RomRaider_agent/blob/71f72c58c240efe5df118f7e1c8c5015d472fc8c/docs/handoff/phase7_report.md)
+→ [Phase VII evidence](https://github.com/zawa356/RomRaider_agent/blob/71f72c58c240efe5df118f7e1c8c5015d472fc8c/docs/handoff/phase7_validation_evidence.md)
+→ this report → [closure evidence](phase7_review_closure_evidence.md) → [Phase VIII worklog](https://github.com/zawa356/RomRaider_agent/blob/c9e01428ea29be28881e24655e7030d1fe32b9e7/docs/handoff/phase8_worklog.md).
 Nothing here is merged; `main` contains none of Phase V–VIII.
 
 ## Who did what (two Claude Code sessions on the same VM)

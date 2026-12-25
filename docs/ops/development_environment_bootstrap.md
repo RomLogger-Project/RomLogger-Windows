@@ -32,8 +32,8 @@
 ## Phase X-A current entry — 2026-10-22 (not merged)
 
 Top of the Agent stack: Draft PR [#104](https://github.com/zawa356/RomRaider_agent/pull/104) `ci/phase-xa-windows-probe`
-on #103. Read [Phase X-A report](https://github.com/zawa356/RomRaider_agent/blob/ci/phase-xa-windows-probe/docs/handoff/phase_xa_ci_stability_report.md)
-→ [evidence](https://github.com/zawa356/RomRaider_agent/blob/ci/phase-xa-windows-probe/docs/handoff/phase_xa_ci_stability_evidence.md).
+on #103. Read [Phase X-A report](https://github.com/zawa356/RomRaider_agent/blob/e8e2c54999a6edb6d4a41a996fe2721f342e56af/docs/handoff/phase_xa_ci_stability_report.md)
+→ [evidence](https://github.com/zawa356/RomRaider_agent/blob/e8e2c54999a6edb6d4a41a996fe2721f342e56af/docs/handoff/phase_xa_ci_stability_evidence.md).
 Windows `DRIVE_TYPE_UNPROVEN` at `32b139f` = cold-start probe timeouts; fixed by a measured 30 s bound and 64-bit
 PowerShell from x86 JVMs (gate not weakened). RLDI1 ZIP parser hardened (15 RED → GREEN). New tests:
 `scripts/test-phase-xa-drive.sh`, `scripts/test-phase-xa-zip.sh`. Dev VM C: is nearly full — run heavy suites on CI.
@@ -44,15 +44,15 @@ GitHub-hosted runners now execute (before 2026-10-21 every job had `steps=0` = C
 Agent stack is Draft PR #103 `fix/rldi1-no-temp-write` (on #102 → #101 `ci/public-restart` → #100): ingress (incl. actual
 Zulu 8 x86), spool, **real Agent→FastAPI→PostgreSQL16 E2E against the public Server pinned at `d8c7a2f` (no secret)** and
 the new `phase7-9-synthetic-ci.yml` all pass. Windows jobs must use a long-name `TMP` (runner `%TEMP%` is 8.3 and is
-refused by product path guards). Read [recovery report](https://github.com/zawa356/RomRaider_agent/blob/fix/rldi1-no-temp-write/docs/handoff/public_ci_recovery_2026-10-21.md)
-and [validation table](https://github.com/zawa356/RomRaider_agent/blob/fix/rldi1-no-temp-write/docs/handoff/public_ci_validation_2026-10-21.md).
+refused by product path guards). Read [recovery report](https://github.com/zawa356/RomRaider_agent/blob/32b139ff55b878ddaaf9fdbbe63086621b7dd5b3/docs/handoff/public_ci_recovery_2026-10-21.md)
+and [validation table](https://github.com/zawa356/RomRaider_agent/blob/32b139ff55b878ddaaf9fdbbe63086621b7dd5b3/docs/handoff/public_ci_validation_2026-10-21.md).
 Statements below that CI cannot run or that the E2E needs a private-repo token are history. Still: no merge without the
 owner; intermittent probe timeouts (C4) are open.
 
 
 ## Phase IX current entry — 2026-10-21 (not merged)
 
-Use [this bootstrap on the Phase IX top branch](https://github.com/zawa356/RomRaider_agent/blob/phase9/distribution-hardening/docs/ops/development_environment_bootstrap.md) → [Phase IX report](https://github.com/zawa356/RomRaider_agent/blob/phase9/distribution-hardening/docs/handoff/phase9_report.md) → [evidence](https://github.com/zawa356/RomRaider_agent/blob/phase9/distribution-hardening/docs/handoff/phase9_validation_evidence.md) → [append-only worklog](https://github.com/zawa356/RomRaider_agent/blob/phase9/distribution-hardening/docs/handoff/phase9_worklog.md).
+Use [this bootstrap on the Phase IX top branch](https://github.com/zawa356/RomRaider_agent/blob/d37c3bd354955f6d4330a41402c6dab6a0f1c26f/docs/ops/development_environment_bootstrap.md) → [Phase IX report](https://github.com/zawa356/RomRaider_agent/blob/d37c3bd354955f6d4330a41402c6dab6a0f1c26f/docs/handoff/phase9_report.md) → [evidence](https://github.com/zawa356/RomRaider_agent/blob/d37c3bd354955f6d4330a41402c6dab6a0f1c26f/docs/handoff/phase9_validation_evidence.md) → [append-only worklog](https://github.com/zawa356/RomRaider_agent/blob/d37c3bd354955f6d4330a41402c6dab6a0f1c26f/docs/handoff/phase9_worklog.md).
 
 Stack: … #96 → [#97](https://github.com/zawa356/RomRaider_agent/pull/97) `phase9/cli-review-closure` → [#98](https://github.com/zawa356/RomRaider_agent/pull/98) `phase9/windows-reader-synthetic` → [#99](https://github.com/zawa356/RomRaider_agent/pull/99) `phase9/windows-reader-entry-gated` → [#100](https://github.com/zawa356/RomRaider_agent/pull/100) `phase9/distribution-hardening` (top). Server docs: [RomRaiderServer#65](https://github.com/zawa356/RomRaiderServer/pull/65) on #64. All draft/unmerged; CI NOT RUN. Implementation worktree `C:\Dev\RomLogger\phase9-work`; frozen checkouts `C:\Dev\RomLogger\phase9-accept-<sha7>`; logs `C:\Dev\RomLogger\logs\phase9`.
 
@@ -62,7 +62,7 @@ RLWR1 adoption BLOCKED (FILE_SHARE_DELETE, JNA licence = OWNER_DECISION_REQUIRED
 
 ## Phase VII current entry — 2026-10-20 (not merged)
 
-Use [this bootstrap on the Phase VII top branch](https://github.com/zawa356/RomRaider_agent/blob/phase7/adversarial/docs/ops/development_environment_bootstrap.md) → [Phase VII report](https://github.com/zawa356/RomRaider_agent/blob/phase7/adversarial/docs/handoff/phase7_report.md) → [exact-head evidence](https://github.com/zawa356/RomRaider_agent/blob/phase7/adversarial/docs/handoff/phase7_validation_evidence.md) → [independent review](https://github.com/zawa356/RomRaider_agent/blob/phase7/adversarial/docs/handoff/phase7_independent_review.md) / [append-only worklog](https://github.com/zawa356/RomRaider_agent/blob/phase7/adversarial/docs/handoff/phase7_worklog.md). main contains neither Phase V/VI nor VII.
+Use [this bootstrap on the Phase VII top branch](https://github.com/zawa356/RomRaider_agent/blob/71f72c58c240efe5df118f7e1c8c5015d472fc8c/docs/ops/development_environment_bootstrap.md) → [Phase VII report](https://github.com/zawa356/RomRaider_agent/blob/71f72c58c240efe5df118f7e1c8c5015d472fc8c/docs/handoff/phase7_report.md) → [exact-head evidence](https://github.com/zawa356/RomRaider_agent/blob/71f72c58c240efe5df118f7e1c8c5015d472fc8c/docs/handoff/phase7_validation_evidence.md) → [independent review](https://github.com/zawa356/RomRaider_agent/blob/71f72c58c240efe5df118f7e1c8c5015d472fc8c/docs/handoff/phase7_independent_review.md) / [append-only worklog](https://github.com/zawa356/RomRaider_agent/blob/71f72c58c240efe5df118f7e1c8c5015d472fc8c/docs/handoff/phase7_worklog.md). main contains neither Phase V/VI nor VII.
 
 Stack: PR86 → [#87](https://github.com/zawa356/RomRaider_agent/pull/87) `phase7/independent-review` → [#88](https://github.com/zawa356/RomRaider_agent/pull/88) `phase7/offline-entry` → [#89](https://github.com/zawa356/RomRaider_agent/pull/89) `phase7/integrated-readiness` → [#90](https://github.com/zawa356/RomRaider_agent/pull/90) `phase7/synthetic-e2e` → [#91](https://github.com/zawa356/RomRaider_agent/pull/91) `phase7/adversarial` (top). All draft/unmerged. Final product runtime `67657d98985dbe66f881fc4d683b0bce1a5a75b1`, final tests `d93a97546aaf774bd821e3e44cf9c46c1e101cc7` (test-only fix). Open: VII-C2 readiness defect being closed on `phase7/review-closure` by a separate session. Implementation worktree `C:\Dev\RomLogger\phase7-claude` (Claude Code); frozen acceptance checkouts `C:\Dev\RomLogger\phase7-accept-<sha7>`; detached Server test checkout `C:\Dev\RomLogger\phase7-server-d8c7a2f`. Codex Phase VI worktrees are reference only.
 
@@ -72,7 +72,7 @@ Single entry: `OfflineCandidateEntry` (`--diagnose`, `--synthetic-owned`, `--pro
 
 ## Phase VI entry — 2026-10-20 (history)
 
-Use [this bootstrap on the Phase VI branch](https://github.com/zawa356/RomRaider_agent/blob/phase6/transition-drive-preflight/docs/ops/development_environment_bootstrap.md) → [Phase VI report](https://github.com/zawa356/RomRaider_agent/blob/phase6/transition-drive-preflight/docs/handoff/phase6_overnight_report.md) → [exact-head evidence](https://github.com/zawa356/RomRaider_agent/blob/phase6/transition-drive-preflight/docs/handoff/phase6_overnight_evidence.md) / [append-only worklog](https://github.com/zawa356/RomRaider_agent/blob/phase6/transition-drive-preflight/docs/handoff/phase6_overnight_worklog.md). These are explicit branch URLs because main does not contain Phase V/VI. Older Phase IV/Phase V entries below are history.
+Use [this bootstrap on the Phase VI branch](https://github.com/zawa356/RomRaider_agent/blob/297126cf2b44029f11c26bc757473d7c9018e8d1/docs/ops/development_environment_bootstrap.md) → [Phase VI report](https://github.com/zawa356/RomRaider_agent/blob/297126cf2b44029f11c26bc757473d7c9018e8d1/docs/handoff/phase6_overnight_report.md) → [exact-head evidence](https://github.com/zawa356/RomRaider_agent/blob/297126cf2b44029f11c26bc757473d7c9018e8d1/docs/handoff/phase6_overnight_evidence.md) / [append-only worklog](https://github.com/zawa356/RomRaider_agent/blob/297126cf2b44029f11c26bc757473d7c9018e8d1/docs/handoff/phase6_overnight_worklog.md). These are explicit branch URLs because main does not contain Phase V/VI. Older Phase IV/Phase V entries below are history.
 
 Implementation worktree: `C:\Users\zawa\Documents\Codex\2026-10-19\new-chat-4\RomRaider_agent`, branch `phase6/transition-drive-preflight`, stacked PR80→81→82→83→84→85→86. Final runtime/tests53f18a2 uses sibling `phase6-entry-acceptance`; broad baseline d394103 uses sibling `phase6-final-acceptance`. Never edit it while tests run. Preserve existing main/Phase V and ignored logs/partial fixtures. `bash` is not on the initial PATH; use `C:\Program Files\Git\bin\bash.exe` and explicit JDK bin PATH. Actual Zulu8x86 data model must be asserted.
 

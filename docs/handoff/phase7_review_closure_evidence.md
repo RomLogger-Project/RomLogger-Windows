@@ -7,7 +7,7 @@ counter; "PASS lines" can be higher. Final head of this branch's runtime/tests: 
 
 Phase VII final-head evidence (d93a975 Windows x64 / actual Zulu8 x86 / Linux, owned HTTP35 + 10k load on x64, the
 67657d9 load FAIL) is recorded by the Phase VII session in
-[phase7_validation_evidence.md on phase7/adversarial](https://github.com/zawa356/RomRaider_agent/blob/phase7/adversarial/docs/handoff/phase7_validation_evidence.md)
+[phase7_validation_evidence.md on phase7/adversarial](https://github.com/zawa356/RomRaider_agent/blob/71f72c58c240efe5df118f7e1c8c5015d472fc8c/docs/handoff/phase7_validation_evidence.md)
 and is not repeated here.
 
 ## RED (product code d93a975, test commit 36bb721)

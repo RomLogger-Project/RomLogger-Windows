@@ -62,7 +62,7 @@ Sources: src/main/java/net/neristal/rrbridge/prototype/ingress/OfflineCandidateE
 
 Reviewed at Agent `main` `bcc8156`. The draft's direction holds; its facts were checked against the code and its open
 `TO_DERIVE` items were resolved in the implementation design
-[`phase_xd1_required_dependency_readiness.md`](https://github.com/zawa356/RomRaider_agent/blob/phase-xd/dependency-readiness/docs/design/phase_xd1_required_dependency_readiness.md)
+[`phase_xd1_required_dependency_readiness.md`](https://github.com/zawa356/RomRaider_agent/blob/9757533a46b462d362c35634a90b02f9992167b4/docs/design/phase_xd1_required_dependency_readiness.md)
 (Draft PR #108). Findings:
 
 | Draft statement | Result |
