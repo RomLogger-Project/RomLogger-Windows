@@ -4,6 +4,12 @@
 
 ---
 
+## 2026-12-25：リポジトリを組織へ移管
+
+- ユーザーの依頼で `zawa356/RomRaider_agent` を `RomLogger-Project/RomRaider_agent` へ移した（Ubuntu Lab の gh、GitHub の transfer API）。リポジトリID、公開設定、`main`（`7186360`）、22ブランチ、open の PR 3件と Issue 12件は移管の前後で一致。旧URLからの `git ls-remote` も同じ SHA を返した。
+- 配布物に入る URL と、今も使う文書のリンクを新しい URL に直した。過去の記録のリンクは GitHub の転送に任せ、`integrated_readiness_v1.schema.json` の `$id` は識別子なので変えていない。
+- Server と Android は未移管（ユーザーが区切りのよいところで移す）。CI の Server の取得先 `zawa356/RomRaiderServer`（`w1-product.yml`、`product-v1-real-server-e2e.yml`）は、Server を移した後に直す。
+
 ## 2026-10-13：Phase 2.1-D2b-2c-4b-2d-2a（ライブ原本読み取り専用診断、製品経路未接続）
 
 - LiveJournalReadProbeをJava8 FileChannel.READ専用で実装。writerのlockを奪わずCRC/sequence/UTF8、容量、部分header/bodyや原本変更を検出。COMPLETEは観測結果であり**fsync済みの証明ではない**。

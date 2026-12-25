@@ -101,7 +101,7 @@ def build(a):
     agent, app = normalized_jar(a.agent, a.epoch), normalized_jar(a.app, a.epoch)
     info = f"""RomLogger for Windows
 version: {a.version}
-source: https://github.com/zawa356/RomRaider_agent
+source: https://github.com/RomLogger-Project/RomRaider_agent
 commit: {a.sha}
 commit-time: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(a.epoch))}
 built-with: {a.javac} (--release 8)
