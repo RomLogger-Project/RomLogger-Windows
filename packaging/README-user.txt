@@ -52,4 +52,4 @@ E3  RomRaider に Java（runtime フォルダー）がありません。Java 同
 
 ■ ライセンス
 licenses フォルダーと BUILD-INFO.txt をご覧ください。無保証です。
-ソースコード: https://github.com/zawa356/RomRaider_agent （BUILD-INFO.txt のコミット）
+ソースコード: https://github.com/RomLogger-Project/RomRaider_agent （BUILD-INFO.txt のコミット）

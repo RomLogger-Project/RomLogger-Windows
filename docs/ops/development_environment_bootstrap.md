@@ -84,7 +84,7 @@ Verified 2026-10-19 JST (Phase V provenance hardening). This document contains p
 
 ## First three sources
 
-1. [This bootstrap](https://github.com/zawa356/RomRaider_agent/blob/main/docs/ops/development_environment_bootstrap.md)
+1. [This bootstrap](https://github.com/RomLogger-Project/RomRaider_agent/blob/main/docs/ops/development_environment_bootstrap.md)
 2. [Phase V report](../handoff/phase5_report.md) / [append-only worklog](../handoff/phase5_worklog.md) / [exact-head validation evidence](../handoff/phase5_validation_evidence.md) / [deferred P2 designs](../handoff/phase5_followups.md). Phase IV report/review are historical context, not proof of Phase V validation.
 3. [Agent progress](../product_v1_implementation_progress.md) and [Server progress](https://github.com/zawa356/RomRaiderServer/blob/main/docs/implementation_progress.md)
 

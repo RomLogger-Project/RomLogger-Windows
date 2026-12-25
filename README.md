@@ -91,7 +91,7 @@ bash scripts/test-product-v1-spool.sh
 - 旧`.sent`受領だけでは製品Server ACKにならないため、**元TSVを自動削除しない**。必要容量は監視し、アーカイブは管理者がSQLite取込・本番側ACKを照合した後に別途行う
 - bounded queueが満杯になって失われた行は、writer復帰後に`E ... queue_overflow lost_lines=N`を記録する。**元観測値を復元する仕組みではなく、電源断時の未fsyncキューも復旧不能**
 
-検証：[PoC TSV保全CI](https://github.com/zawa356/RomRaider_agent/actions/workflows/legacy-stream-safety-ci.yml)。本変更はX270実車上では未検証。
+検証：[PoC TSV保全CI](https://github.com/RomLogger-Project/RomRaider_agent/actions/workflows/legacy-stream-safety-ci.yml)。本変更はX270実車上では未検証。
 
 ## 3. 仕組みの要点
 

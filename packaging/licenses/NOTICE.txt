@@ -1,7 +1,7 @@
 RomLogger for Windows - licences
 
 1. rrbridge.jar, romlogger-app.jar (this project)
-   Source: https://github.com/zawa356/RomRaider_agent at the commit in BUILD-INFO.txt.
+   Source: https://github.com/RomLogger-Project/RomRaider_agent at the commit in BUILD-INFO.txt.
    Build: scripts/product/package.sh in that repository.
    rrbridge.jar is loaded into the RomRaider process and calls its classes. RomRaider is
    distributed under the GNU GPL, version 2 or (at your option) any later version. When you
